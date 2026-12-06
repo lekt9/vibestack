@@ -27,6 +27,7 @@ type CiState = {
   failedShards: int,
   duplicateOrExtra: bool,
   journeysCovered: bool,
+  specSynced: bool,
   gateVerdict: bool,
   autofix: AutofixDecision,
   autofixTouchedForbidden: bool,
@@ -51,6 +52,7 @@ pure val initial: CiState = {
   failedShards: 0,
   duplicateOrExtra: false,
   journeysCovered: false,
+  specSynced: false,
   gateVerdict: false,
   autofix: NoFix,
   autofixTouchedForbidden: false,
@@ -83,6 +85,7 @@ pure def startRun(s: CiState, trigger: Trigger, isDraft: bool, trust: RepoTrust)
   failedShards: 0,
   duplicateOrExtra: false,
   journeysCovered: false,
+  specSynced: false,
   gateVerdict: false,
   autofix: NoFix,
   autofixTouchedForbidden: false,
@@ -164,13 +167,19 @@ pure def canCheckJourneys(s: CiState, allCovered: bool): bool =
 
 pure def checkJourneys(s: CiState, allCovered: bool): CiState =
   { ...s, journeysCovered: allCovered }
+
+pure def canCheckSpecSync(s: CiState, synced: bool): bool =
+  not(s.gateVerdict)
+
+pure def checkSpecSync(s: CiState, synced: bool): CiState =
+  { ...s, specSynced: synced }
 ```
 
-### Finalizing the gate requires security, journey coverage, and either PR reuse or all clean shards
+### Finalizing the gate requires security, spec sync, journey coverage, and either PR reuse or all clean shards
 
 ```quint
 pure def canFinalizeGate(s: CiState): bool =
-  not(s.gateVerdict) and s.securityTestPassed and s.journeysCovered and
+  not(s.gateVerdict) and s.securityTestPassed and s.journeysCovered and s.specSynced and
     (s.prTreeReused or (s.reportedShards == s.expectedShards and s.failedShards == 0 and not(s.duplicateOrExtra)))
 
 pure def finalizeGate(s: CiState): CiState =
@@ -184,12 +193,15 @@ pure def alwaysReuseOnlyOnSameRepoPush(s: CiState): bool =
   s.prTreeReused implies (s.trigger == Push and s.trust == SameRepo)
 ```
 
-### A green gate always implies complete clean shards or verified PR reuse plus journey coverage
+### A green gate always implies spec sync, journey coverage, and complete clean shards or verified PR reuse
 
 ```quint
+pure def alwaysGateRequiresSpecSynced(s: CiState): bool =
+  s.gateVerdict implies s.specSynced
+
 pure def alwaysGateRequiresCompleteCleanShardsOrReuse(s: CiState): bool =
   s.gateVerdict implies (
-    s.securityTestPassed and s.journeysCovered and
+    s.securityTestPassed and s.journeysCovered and s.specSynced and
       (s.prTreeReused or (s.reportedShards == s.expectedShards and s.failedShards == 0 and not(s.duplicateOrExtra)))
   )
 ```

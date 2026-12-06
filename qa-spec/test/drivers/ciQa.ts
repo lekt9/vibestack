@@ -16,6 +16,7 @@ function freshState(): CiState {
     failedShards: 0,
     duplicateOrExtra: false,
     journeysCovered: false,
+    specSynced: false,
     gateVerdict: false,
     autofix: "NoFix",
     autofixTouchedForbidden: false,
@@ -56,6 +57,7 @@ export const driver: Driver = {
           failedShards: 0,
           duplicateOrExtra: false,
           journeysCovered: false,
+          specSynced: false,
           gateVerdict: false,
           autofix: "NoFix",
           autofixTouchedForbidden: false,
@@ -91,11 +93,16 @@ export const driver: Driver = {
         if (s.gateVerdict) return "refused";
         store.set(key, { ...s, journeysCovered: event.allCovered });
         return "accepted";
+      case "checkSpecSync":
+        if (s.gateVerdict) return "refused";
+        store.set(key, { ...s, specSynced: event.synced });
+        return "accepted";
       case "finalizeGate":
         if (
           s.gateVerdict
           || !s.securityTestPassed
           || !s.journeysCovered
+          || !s.specSynced
           || !(s.prTreeReused || (s.reportedShards === s.expectedShards && s.failedShards === 0 && !s.duplicateOrExtra))
         ) {
           return "refused";

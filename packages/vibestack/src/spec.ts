@@ -237,6 +237,15 @@ if (command === "stories" || command === "tokens") {
       process.exitCode = 1;
     }
   }
+} else if (command === "ci" && rest[0] === "qa") {
+  if (!needsNode26()) {
+    try {
+      process.exitCode = (await import("./qa/ci-cli.ts")).runCiQaCommand(process.cwd(), rest.slice(1));
+    } catch (e) {
+      console.error((e as Error).message);
+      process.exitCode = 1;
+    }
+  }
 } else if (command === "qa") {
   if (!needsNode26()) {
     try {

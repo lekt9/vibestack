@@ -544,6 +544,45 @@ describe.concurrent("create-vibestack multi-target skeletons and overlays", () =
     );
   }));
 
+  test("scaffolds audited, spec-synced unbrowse-core-style CI QA across standard, example, and polyglot projects", () => withTempDir(async (cwd) => {
+    await Promise.all([
+      runCli(["ciqa-standard", "--no-install"], cwd),
+      runCli(["ciqa-rust", "--target", "rust", "--no-install"], cwd),
+      runCli(["ciqa-ts", "--target", "ts-web", "--no-install"], cwd),
+    ]);
+    const specBin = path.join(repoRoot, "packages/vibestack/dist/spec.js");
+    for (const name of ["ciqa-standard", "ciqa-rust", "ciqa-ts"]) {
+      const dir = path.join(cwd, name);
+      for (const rel of [
+        ".github/workflows/pr-check.yml",
+        ".github/workflows/pr-agent-checks.yml",
+        ".github/workflows/qa.yml",
+        ".github/workflows/staging-autofix.yml",
+        ".github/qa/journeys.json",
+        ".github/qa/checklist.md",
+        ".github/qa/app-journey.json",
+        ".github/qa/skill-evals.json",
+        ".github/qa/agentic-scenarios.json",
+      ]) {
+        expect(fs.existsSync(path.join(dir, rel)), `${name} missing ${rel}`).toBe(true);
+      }
+      const auditOut = await runNode([specBin, "ci", "qa", "audit-workflows", "--json", dir], repoRoot);
+      expect(JSON.parse(auditOut).ok, `${name} workflow audit`).toBe(true);
+      const covOut = await runNode([specBin, "ci", "qa", "coverage", "--json", dir], repoRoot);
+      expect(JSON.parse(covOut).ok, `${name} journey coverage`).toBe(true);
+      const syncOut = await runNode([specBin, "ci", "qa", "sync", "--check", "--json", dir], repoRoot);
+      expect(JSON.parse(syncOut).ok, `${name} sync --check`).toBe(true);
+      const planOut = await runNode([
+        specBin, "ci", "qa", "merge-shards",
+        "--checklist", path.join(dir, ".github/qa/checklist.md"),
+        "--plan", path.join(dir, ".github/workflows/qa.yml"),
+        "--plan", path.join(dir, ".github/workflows/pr-agent-checks.yml"),
+        "--json",
+      ], repoRoot);
+      expect(JSON.parse(planOut).ok, `${name} shard plan`).toBe(true);
+    }
+  }));
+
   test("std/everything/plugin.md parses, typechecks in Quint, and validates all four kind rules", async () => {
     const script = `
       import fs from "node:fs";

@@ -10,6 +10,7 @@ import { conformance, type Machine } from "./conform.ts";
 import { explore } from "./explore.ts";
 import { readSpecs } from "./parse.ts";
 import { entry, openCache, remembered, withStableInstallation, type Memory } from "./cache.ts";
+import { runCiQaCommand } from "./qa/ci-cli.ts";
 import { depotPaths, type Depot } from "./remote/depot.ts";
 import { platformClass, type PackRemote } from "./remote/packs.ts";
 import { harvest, pullPool, seedPool } from "./remote/warm.ts";
@@ -572,6 +573,9 @@ export async function runCiCommand(
   if (sub === "typecheck-receipt") {
     return runCiTypecheckReceipt(root, rest);
   }
+  if (sub === "qa") {
+    return runCiQaCommand(root, rest);
+  }
   if (sub === "chromium") {
     const mode = rest[0] ?? "both";
     if (mode === "--prepare-shell") {
@@ -584,7 +588,7 @@ export async function runCiCommand(
     await installChromium(mode, root);
     return 0;
   }
-  throw new Error("usage: spec ci <precompute-simulations|precompute-proofs|cache|typecheck-receipt|chromium> [options]");
+  throw new Error("usage: spec ci <precompute-simulations|precompute-proofs|cache|typecheck-receipt|chromium|qa> [options]");
 }
 
 function attachAndPropagateExit(exe: string, args: string[], cwd: string, label: string) {

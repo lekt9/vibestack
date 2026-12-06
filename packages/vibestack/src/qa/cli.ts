@@ -37,6 +37,7 @@ import {
   handleTickCommand,
   handleWatchCommand,
 } from "./cli-contract.ts";
+import { runCiQaCommand } from "./ci-cli.ts";
 import { buildStoryGraph } from "./graph.ts";
 import { verifyQuotedProof } from "./qualify.ts";
 import { discoverCodeDirs, discoverStories, findStories, longestCodeDirPrefix, type QaStory } from "./stories.ts";
@@ -80,6 +81,9 @@ Story-driven cached QA engine keyed to spec/**/*.md stories.
 
   agentic --file <scenarios.json> [--json]
       Run headless agent trajectory E2E scenarios and assert mechanically on tools, skills, context, grounding, and budgets.
+
+  ci <init|sync|coverage|audit-workflows|merge-shards|run-shard|scope|passed-on-pr|autofix-guard|run-journey|skill-evals> [options]
+      Build, sync, audit, and enforce an unbrowse-core-style CI QA system derived from spec/**/*.md.
 
   status [--branch <name>] [--strict-unmapped] [--summary] [--json]
       Show story coverage, witness layer completeness, and cache breakdown.
@@ -981,6 +985,10 @@ export async function runQaCommand(
   if (!subcommand || subcommand === "help" || subcommand === "--help" || subcommand === "-h") {
     out(`${QA_USAGE}\n`);
     return 0;
+  }
+
+  if (subcommand === "ci") {
+    return runCiQaCommand(root, rest, { stdout: out, stderr: err });
   }
 
   let flags: ParsedFlags;

@@ -1,0 +1,202 @@
+name: pr-agent-checks
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: pr-agent-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      run_qa: ${{ steps.scope.outputs.run_qa }}
+      trusted: ${{ steps.trust.outputs.trusted }}
+      skill_key: ${{ steps.skills.outputs.key }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Audit workflows before trusting credentials
+        run: pnpm exec vibestack ci qa audit-workflows --json
+      - id: trust
+        name: Check same-repo non-draft trust boundary
+        env:
+          IS_DRAFT: ${{ github.event.pull_request.draft }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BASE_REPO: ${{ github.repository }}
+        run: |
+          if [ "$IS_DRAFT" = "false" ] && [ "$HEAD_REPO" = "$BASE_REPO" ]; then
+            echo "trusted=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "trusted=false" >> "$GITHUB_OUTPUT"
+          fi
+      - id: scope
+        name: Classify changed files (docs-only fast skip)
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          SCOPE_JSON="$(pnpm exec vibestack ci qa scope --base "$BASE_SHA" --head "$HEAD_SHA" --json)"
+          echo "$SCOPE_JSON"
+          if echo "$SCOPE_JSON" | grep -q '"runQa": true'; then
+            echo "run_qa=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_qa=false" >> "$GITHUB_OUTPUT"
+          fi
+      - id: skills
+        name: Compute content-addressed skill trigger cache key
+        run: |
+          KEY="$(pnpm exec vibestack ci qa skill-evals --key)"
+          echo "key=$KEY" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: [preflight]
+    if: >-
+      github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository &&
+      needs.preflight.outputs.trusted == 'true' &&
+      needs.preflight.outputs.run_qa == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Build application once for all QA shards
+        run: pnpm exec vibestack gen
+      - name: Pack verified build artifact with SHA-256
+        run: |
+          mkdir -p .cache/qa/bundle
+          tar -czf .cache/qa/bundle/app-build.tgz --exclude=.git --exclude=.cache/qa/bundle .
+          sha256sum .cache/qa/bundle/app-build.tgz > .cache/qa/bundle/app-build.tgz.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa-build-bundle
+          path: .cache/qa/bundle
+
+  qa:
+    needs: [preflight, build]
+    if: >-
+      github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository &&
+      needs.preflight.outputs.trusted == 'true' &&
+      needs.preflight.outputs.run_qa == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa-build-bundle
+          path: .cache/qa/bundle
+      - name: Verify build tarball SHA-256
+        run: sha256sum -c .cache/qa/bundle/app-build.tgz.sha256
+      - name: Execute QA shard ${{ matrix.shard }}
+        env:
+          SHARD_ID: ${{ matrix.shard }}
+          SHARD_TOTAL: "2"
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          mkdir -p .cache/qa/shards
+          pnpm exec vibestack ci qa run-shard --shard "$SHARD_ID" --shards "$SHARD_TOTAL" --checklist .github/qa/checklist.md --out ".cache/qa/shards/shard-$SHARD_ID.json" --json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-shard-${{ matrix.shard }}
+          path: .cache/qa/shards/shard-${{ matrix.shard }}.json
+
+  skills:
+    needs: [preflight]
+    if: >-
+      github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository &&
+      needs.preflight.outputs.trusted == 'true' &&
+      needs.preflight.outputs.run_qa == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Run skill and prompt-match trigger evals
+        run: pnpm exec vibestack ci qa skill-evals --file .github/qa/skill-evals.json --json
+
+  report:
+    needs: [preflight, qa, skills]
+    if: >-
+      always() &&
+      github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository &&
+      needs.preflight.outputs.trusted == 'true' &&
+      needs.preflight.outputs.run_qa == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: qa-shard-*
+          path: .cache/qa/shards
+          merge-multiple: true
+      - name: Merge shards strictly and verify zero omissions
+        run: >-
+          pnpm exec vibestack ci qa merge-shards
+          --checklist .github/qa/checklist.md
+          --results .cache/qa/shards
+          --out .cache/qa/report.md
+          --json
+
+  verdict:
+    needs: [preflight, report, skills]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Evaluate PR agent checks verdict
+        env:
+          TRUSTED: ${{ needs.preflight.outputs.trusted }}
+          RUN_QA: ${{ needs.preflight.outputs.run_qa }}
+          REPORT_RESULT: ${{ needs.report.result }}
+          SKILLS_RESULT: ${{ needs.skills.result }}
+        run: |
+          if [ "$TRUSTED" != "true" ] || [ "$RUN_QA" != "true" ]; then
+            echo "PR_AGENT_CHECKS_SKIPPED trusted=$TRUSTED run_qa=$RUN_QA"
+            exit 0
+          fi
+          if [ "$REPORT_RESULT" != "success" ] || [ "$SKILLS_RESULT" != "success" ]; then
+            echo "pr-agent-checks failed (report=$REPORT_RESULT, skills=$SKILLS_RESULT)"
+            exit 1
+          fi
+          echo "PR_AGENT_CHECKS_PASS"

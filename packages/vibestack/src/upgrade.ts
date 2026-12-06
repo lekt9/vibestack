@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { choosesSignOff, detectOwnerLang, loadConfig, workspaceMemberDirs, type TargetLang, type VibestackConfig, type VibestackMode } from "./config.ts";
 import { doctor, formatDoctorReport, type DoctorReport } from "./doctor.ts";
+import { scaffoldCiQa } from "./qa/ci-gen.ts";
 import { readReviewLock } from "./review.ts";
 import { exec, writeWhole } from "./run.ts";
 import { GENERATED_AGENT_IGNORES, linkAgentHooks, linkProjectAgents, projectClaudeSettings, REGISTRY, resolvePackageAssets, setupProjectAgents, SKILL_ROOT, TOOL_IGNORE_DIRS, vibestackCommand, type PackageAssets } from "./skill-links.ts";
@@ -364,37 +365,40 @@ export function initProject(root: string, options: InitOptions = {}): string[] {
   const specDir = loadConfig(root).spec.dir;
   if (!fs.existsSync(path.join(root, specDir))) addIfMissing(`${specDir}/index.md`, () => "");
 
-  if (isNonJs) return done;
+  if (!isNonJs) {
+    const pkgFile = path.join(root, "package.json");
+    const json: Record<string, any> = fs.existsSync(pkgFile) ? JSON.parse(fs.readFileSync(pkgFile, "utf8")) : {};
+    const addedScripts = addMissingScripts(json, mode, isWorkspace);
+    let manifestChanged = addedScripts.length > 0;
+    if (addedScripts.length) done.push(`package.json scripts: ${addedScripts.join(", ")}`);
 
-  const pkgFile = path.join(root, "package.json");
-  const json: Record<string, any> = fs.existsSync(pkgFile) ? JSON.parse(fs.readFileSync(pkgFile, "utf8")) : {};
-  const addedScripts = addMissingScripts(json, mode, isWorkspace);
-  let manifestChanged = addedScripts.length > 0;
-  if (addedScripts.length) done.push(`package.json scripts: ${addedScripts.join(", ")}`);
-
-  if (mode === "vibelang" && !isWorkspace) {
-    const pins = toolchainPins(assets);
-    const has = { ...(json.dependencies ?? {}), ...(json.devDependencies ?? {}) };
-    const missingDeps = Object.fromEntries(VIBELANG_DEPS.filter((n) => !(n in has) && pins[n]).map((n) => [n, pins[n]]));
-    const missingDev = Object.fromEntries(VIBELANG_DEV_DEPS.filter((n) => !(n in has) && pins[n]).map((n) => [n, pins[n]]));
-    const needed = [...Object.keys(missingDeps), ...Object.keys(missingDev)];
-    if (needed.length) {
-      json.dependencies = { ...(json.dependencies ?? {}), ...missingDeps };
-      json.devDependencies = { ...(json.devDependencies ?? {}), ...missingDev };
-      if (pins["@effect/platform-node"]) {
-        json.pnpm = { ...(json.pnpm ?? {}), overrides: { "@effect/platform-node-shared": pins["@effect/platform-node"], ...(json.pnpm?.overrides ?? {}) } };
+    if (mode === "vibelang" && !isWorkspace) {
+      const pins = toolchainPins(assets);
+      const has = { ...(json.dependencies ?? {}), ...(json.devDependencies ?? {}) };
+      const missingDeps = Object.fromEntries(VIBELANG_DEPS.filter((n) => !(n in has) && pins[n]).map((n) => [n, pins[n]]));
+      const missingDev = Object.fromEntries(VIBELANG_DEV_DEPS.filter((n) => !(n in has) && pins[n]).map((n) => [n, pins[n]]));
+      const needed = [...Object.keys(missingDeps), ...Object.keys(missingDev)];
+      if (needed.length) {
+        json.dependencies = { ...(json.dependencies ?? {}), ...missingDeps };
+        json.devDependencies = { ...(json.devDependencies ?? {}), ...missingDev };
+        if (pins["@effect/platform-node"]) {
+          json.pnpm = { ...(json.pnpm ?? {}), overrides: { "@effect/platform-node-shared": pins["@effect/platform-node"], ...(json.pnpm?.overrides ?? {}) } };
+        }
+        manifestChanged = true;
+        done.push(`package.json VibeLang toolchain: ${needed.join(", ")} (run pnpm install)`);
       }
-      manifestChanged = true;
-      done.push(`package.json VibeLang toolchain: ${needed.join(", ")} (run pnpm install)`);
     }
+
+    if (json.packageManager === undefined) { json.packageManager = "pnpm@10.24.0"; manifestChanged = true; done.push("package.json packageManager: pnpm@10.24.0"); }
+    if (json.engines?.node === undefined) { json.engines = { ...(json.engines ?? {}), node: `>=${MIN_NODE}` }; manifestChanged = true; done.push(`package.json engines.node: >=${MIN_NODE}`); }
+    if (json.type === undefined) { json.type = "module"; manifestChanged = true; done.push('package.json "type": "module"'); }
+    else if (json.type !== "module") warn(`package.json: "type" is ${JSON.stringify(json.type)}; ES imports in src/ and test/ expect "type": "module"`);
+
+    if (manifestChanged) writeWhole(pkgFile, JSON.stringify(json, null, 2) + "\n");
   }
 
-  if (json.packageManager === undefined) { json.packageManager = "pnpm@10.24.0"; manifestChanged = true; done.push("package.json packageManager: pnpm@10.24.0"); }
-  if (json.engines?.node === undefined) { json.engines = { ...(json.engines ?? {}), node: `>=${MIN_NODE}` }; manifestChanged = true; done.push(`package.json engines.node: >=${MIN_NODE}`); }
-  if (json.type === undefined) { json.type = "module"; manifestChanged = true; done.push('package.json "type": "module"'); }
-  else if (json.type !== "module") warn(`package.json: "type" is ${JSON.stringify(json.type)}; ES imports in src/ and test/ expect "type": "module"`);
-
-  if (manifestChanged) writeWhole(pkgFile, JSON.stringify(json, null, 2) + "\n");
+  const ciQa = scaffoldCiQa(root, { ifMissingOnly: true });
+  if (ciQa.written.length) done.push(...ciQa.written);
   return done;
 }
 

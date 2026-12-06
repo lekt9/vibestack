@@ -7,4 +7,7 @@ export * from "./qualify.ts";
 export * from "./repair.ts";
 export * from "./monitor.ts";
 export * from "./agentic.ts";
+export * from "./ci-gen.ts";
+export * from "./ci-gate.ts";
+export * from "./ci-cli.ts";
 export * from "./cli.ts";

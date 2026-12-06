@@ -10,35 +10,35 @@
       ],
       "Domain / CI QA run state": [
         "e3b0c44298fc",
-        "dc0302d8f327"
+        "8a2f10ee84b2"
       ],
       "Domain / Initial state and simulator bounds": [
         "e3b0c44298fc",
-        "54921627dff2",
-        "3f1d274048d5"
+        "61051079c5ec",
+        "83aefbeaf3e2"
       ],
       "## Story: Credential boundary on pull requests": [
         "cd95e6af6d38"
       ],
       "Story: Credential boundary on pull requests / Starting a run resets credential, shard, reuse, and autofix state": [
         "e3b0c44298fc",
-        "e2c6113b21f2",
-        "d0bde9adcf77"
+        "5838815cc9e6",
+        "fb3d0cbf9d3d"
       ],
       "Story: Credential boundary on pull requests / Workflow security check must pass before any credential is granted": [
         "e3b0c44298fc",
         "7b01bf5d6402",
-        "3f1d274048d5"
+        "83aefbeaf3e2"
       ],
       "Story: Credential boundary on pull requests / Drafts and forks never hold model credentials": [
         "e3b0c44298fc",
         "1a796d65c9f1",
-        "3f1d274048d5"
+        "83aefbeaf3e2"
       ],
       "Story: Credential boundary on pull requests / Draft, fork, and ready same-repo credential modes are reachable": [
         "e3b0c44298fc",
         "3a7093766af9",
-        "3f1d274048d5"
+        "83aefbeaf3e2"
       ],
       "## Story: Sharded agent QA, journey coverage, and PR-tree reuse": [
         "576a92bd640c"
@@ -46,32 +46,32 @@
       "Story: Sharded agent QA, journey coverage, and PR-tree reuse / Pushes on the same repository may reuse an identical passing PR tree": [
         "e3b0c44298fc",
         "38adf2f2169c",
-        "3f1d274048d5"
+        "83aefbeaf3e2"
       ],
       "Story: Sharded agent QA, journey coverage, and PR-tree reuse / Shards report independently and journey coverage is checked explicitly": [
         "e3b0c44298fc",
-        "801d2b6980f2",
-        "3f1d274048d5"
+        "ceaab60ca0d6",
+        "83aefbeaf3e2"
       ],
-      "Story: Sharded agent QA, journey coverage, and PR-tree reuse / Finalizing the gate requires security, journey coverage, and either PR reuse or all clean shards": [
+      "Story: Sharded agent QA, journey coverage, and PR-tree reuse / Finalizing the gate requires security, spec sync, journey coverage, and either PR reuse or all clean shards": [
         "e3b0c44298fc",
-        "5c5943ec2df7",
-        "3f1d274048d5"
+        "186e8027d37a",
+        "83aefbeaf3e2"
       ],
       "Story: Sharded agent QA, journey coverage, and PR-tree reuse / PR reuse happens only on same-repo pushes, never nightly or dispatch": [
         "e3b0c44298fc",
         "590fce4d3f27",
-        "3f1d274048d5"
+        "83aefbeaf3e2"
       ],
-      "Story: Sharded agent QA, journey coverage, and PR-tree reuse / A green gate always implies complete clean shards or verified PR reuse plus journey coverage": [
+      "Story: Sharded agent QA, journey coverage, and PR-tree reuse / A green gate always implies spec sync, journey coverage, and complete clean shards or verified PR reuse": [
         "e3b0c44298fc",
-        "93ecd49129f6",
-        "3f1d274048d5"
+        "69aeb83484f3",
+        "83aefbeaf3e2"
       ],
       "Story: Sharded agent QA, journey coverage, and PR-tree reuse / Both full sharded gate passes and push PR-tree reuse are reachable": [
         "e3b0c44298fc",
         "f05ff497021e",
-        "d0bde9adcf77"
+        "fb3d0cbf9d3d"
       ],
       "## Story: Guarded post-push autofix": [
         "bf4de7a5858e"
@@ -79,17 +79,17 @@
       "Story: Guarded post-push autofix / Autofix runs only on same-repo pushes and is gated by the diff guard": [
         "e3b0c44298fc",
         "278eadf749c3",
-        "3f1d274048d5"
+        "83aefbeaf3e2"
       ],
       "Story: Guarded post-push autofix / An opened autofix PR never touched protected files or loosened checks": [
         "e3b0c44298fc",
         "55f403532c22",
-        "3f1d274048d5"
+        "83aefbeaf3e2"
       ],
       "Story: Guarded post-push autofix / Both blocked and opened autofix outcomes are reachable": [
         "e3b0c44298fc",
         "3d01fa716c8d",
-        "3f1d274048d5"
+        "83aefbeaf3e2"
       ]
     },
     "spec/index.md": {

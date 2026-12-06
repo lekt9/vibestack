@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "runner": "pnpm exec vibestack",
+  "steps": [
+    {
+      "id": "qa-status",
+      "label": "Inspect story QA coverage summary",
+      "command": [
+        "pnpm",
+        "exec",
+        "vibestack",
+        "qa",
+        "status",
+        "--summary",
+        "--json"
+      ],
+      "expectContains": [
+        "\"ok\": true",
+        "\"summary\""
+      ]
+    },
+    {
+      "id": "qa-graph",
+      "label": "Verify causal story dependency DAG",
+      "command": [
+        "pnpm",
+        "exec",
+        "vibestack",
+        "qa",
+        "graph",
+        "--json"
+      ],
+      "expectContains": [
+        "\"ok\": true"
+      ]
+    },
+    {
+      "id": "ci-qa-coverage",
+      "label": "Verify 100% story-to-journey coverage",
+      "command": [
+        "pnpm",
+        "exec",
+        "vibestack",
+        "ci",
+        "qa",
+        "coverage",
+        "--json"
+      ],
+      "expectContains": [
+        "\"ok\": true"
+      ]
+    },
+    {
+      "id": "ci-qa-audit",
+      "label": "Audit CI QA workflow security boundaries",
+      "command": [
+        "pnpm",
+        "exec",
+        "vibestack",
+        "ci",
+        "qa",
+        "audit-workflows",
+        "--json"
+      ],
+      "expectContains": [
+        "\"ok\": true"
+      ]
+    },
+    {
+      "id": "hook-pre-tool-guard",
+      "label": "Verify PreToolUse hook denies writes into tool-owned paths",
+      "command": [
+        "pnpm",
+        "exec",
+        "vibestack",
+        "hook",
+        "pre-tool"
+      ],
+      "stdin": "{\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"gen/index.ts\"}}",
+      "expectContains": [
+        "\"permissionDecision\":\"deny\""
+      ]
+    }
+  ]
+}

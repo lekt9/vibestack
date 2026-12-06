@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "shards": 2,
+  "journeys": [
+    {
+      "id": "spec-frozen-and-proofs",
+      "title": "Formal spec check (--frozen), proofs, and conformance traces stay green",
+      "source": "baseline",
+      "layer": "source",
+      "requires": [],
+      "checks": [
+        1
+      ],
+      "shard": 1
+    },
+    {
+      "id": "hooks-and-gen-guard",
+      "title": "Cross-host PreToolUse gen/ protection, UserPromptSubmit matching, and scoped Stop hook hold",
+      "source": "baseline",
+      "layer": "behavioral",
+      "requires": [
+        "spec-frozen-and-proofs"
+      ],
+      "checks": [
+        2
+      ],
+      "shard": 2
+    },
+    {
+      "id": "app-echo--hear-back",
+      "title": "spec/app/echo.md: Story: Hear back",
+      "source": "spec",
+      "spec": "spec/app/echo.md",
+      "storyId": "spec/app/echo.md, \"Story: Hear back\"",
+      "layer": "execution",
+      "requires": [],
+      "checks": [
+        3
+      ],
+      "shard": 1
+    },
+    {
+      "id": "app-index--say-hello",
+      "title": "spec/app/index.md: Story: Say hello",
+      "source": "spec",
+      "spec": "spec/app/index.md",
+      "storyId": "spec/app/index.md, \"Story: Say hello\"",
+      "layer": "execution",
+      "requires": [],
+      "checks": [
+        4
+      ],
+      "shard": 2
+    },
+    {
+      "id": "app-tally--count-greetings",
+      "title": "spec/app/tally.md: Story: Count greetings",
+      "source": "spec",
+      "spec": "spec/app/tally.md",
+      "storyId": "spec/app/tally.md, \"Story: Count greetings\"",
+      "layer": "execution",
+      "requires": [],
+      "checks": [
+        5
+      ],
+      "shard": 1
+    },
+    {
+      "id": "app-words--say-something",
+      "title": "spec/app/words.md: Story: Say something",
+      "source": "spec",
+      "spec": "spec/app/words.md",
+      "storyId": "spec/app/words.md, \"Story: Say something\"",
+      "layer": "execution",
+      "requires": [],
+      "checks": [
+        6
+      ],
+      "shard": 2
+    }
+  ]
+}

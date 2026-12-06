@@ -1,43 +1,73 @@
-# No-credential pull request QA check scaffolded for Vibestack projects.
-# Runs on every PR (draft or ready, same-repo or fork) with zero secrets and read-only permissions.
 name: pr-check
 
 on:
   pull_request:
-    types: [opened, reopened, synchronize, ready_for_review]
 
 concurrency:
-  group: pr-check-${{ github.event.pull_request.number }}
+  group: pr-check-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
-permissions: {}
+permissions:
+  contents: read
 
 jobs:
-  qa-gate:
-    name: Contract QA & spec proof gate (no credential)
+  security-and-coverage:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@v5
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
-      - uses: actions/cache/restore@v5
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Audit CI QA workflows
+        run: pnpm exec vibestack ci qa audit-workflows --json
+      - name: Verify spec-to-CI-QA sync
+        run: pnpm exec vibestack ci qa sync --check --json
+      - name: Verify 100% story-to-journey coverage
+        run: pnpm exec vibestack ci qa coverage --json
+      - name: Verify shard plan alignment
+        run: >-
+          pnpm exec vibestack ci qa merge-shards
+          --checklist .github/qa/checklist.md
+          --plan .github/workflows/qa.yml
+          --plan .github/workflows/pr-agent-checks.yml
+          --json
+
+  cli-check:
+    needs: [security-and-coverage]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
-          path: |
-            ~/.cache/vibestack
-            ~/.quint
-          key: vibestack-formal-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-workspace.yaml') }}
-          restore-keys: vibestack-formal-${{ runner.os }}-${{ runner.arch }}-
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec vibestack doctor --install
-      - run: pnpm check --frozen
-      - run: pnpm exec vibestack qa graph --json
-      - run: pnpm exec vibestack qa status --strict-unmapped --summary
-      - run: pnpm exec vibestack emulate audit
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Run model-free deterministic app journey
+        run: pnpm exec vibestack ci qa run-journey --file .github/qa/app-journey.json --out .cache/qa/journey --json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pr-check-journey
+          path: .cache/qa/journey
+
+  verdict:
+    needs: [security-and-coverage, cli-check]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Evaluate PR check verdict
+        env:
+          SEC_RESULT: ${{ needs.security-and-coverage.result }}
+          CLI_RESULT: ${{ needs.cli-check.result }}
+        run: |
+          if [ "$SEC_RESULT" != "success" ] || [ "$CLI_RESULT" != "success" ]; then
+            echo "pr-check failed (security=$SEC_RESULT, cli=$CLI_RESULT)"
+            exit 1
+          fi
+          echo "PR_CHECK_PASS"
