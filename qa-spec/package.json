@@ -1,0 +1,8 @@
+{
+  "name": "@vibestack/qa-control-spec",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run"
+  }
+}

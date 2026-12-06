@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "journeys": [
+    {
+      "id": "spec-proof-frozen",
+      "promise": "Quint specs parse, simulate, replay, prove 100% of obligations in Dafny 4.11, and reconcile cleanly under --frozen",
+      "source": "qa-spec/spec/qaEngine.md",
+      "surface": "formal",
+      "runs_in": ["ci.yml#verify"]
+    },
+    {
+      "id": "qa-story-cache-graph",
+      "promise": "vibestack qa discovers stories, validates causal dependency DAGs, propagates evidence hashes, and runs change-scoped tests",
+      "source": "qa-spec/spec/qaEngine.md",
+      "surface": "cli"
+    },
+    {
+      "id": "qa-seen-red-proof-gate",
+      "promise": "vibestack qa qualify proves checks can fail before passing and qa record --require-proof verifies verbatim quoted evidence",
+      "source": "qa-spec/spec/qaEngine.md",
+      "surface": "cli"
+    },
+    {
+      "id": "qa-isolated-repair-pinning",
+      "promise": "vibestack qa event --repair fixes regressions in detached worktrees, recalls verified patches at zero token cost, and rejects verifier tampering",
+      "source": "qa-spec/spec/qaEngine.md",
+      "surface": "repair"
+    },
+    {
+      "id": "emulate-audit-verify",
+      "promise": "vibestack emulate audits outbound external services and checks emulator contract parity with secret redaction",
+      "source": "SPEC.md",
+      "surface": "emulate"
+    },
+    {
+      "id": "hook-prompt-match",
+      "promise": "UserPromptSubmit hook matches user prompts to defining spec files and lines before editing",
+      "source": "packages/vibestack/src/hooks.ts",
+      "surface": "hooks"
+    },
+    {
+      "id": "hook-pre-tool-guard",
+      "promise": "PreToolUse guard denies editing generated/owned directories and prompts before deleting tests or recorded counterexamples",
+      "source": "packages/vibestack/src/guard.ts",
+      "surface": "hooks"
+    },
+    {
+      "id": "hook-scoped-stop",
+      "promise": "Stop hook checks only stories touched in the session, skips contract.tick outside state, and holds at most once per unchanged failure",
+      "source": "packages/vibestack/src/hooks.ts",
+      "surface": "hooks"
+    },
+    {
+      "id": "qa-agentic-trajectory",
+      "promise": "vibestack qa agentic executes headless agent sessions and mechanically verifies tools, skills, developer context, grounding, and budgets",
+      "source": "packages/vibestack/src/qa/agentic.ts",
+      "surface": "agentic"
+    },
+    {
+      "id": "ci-qa-security-boundary",
+      "promise": "Draft and fork PRs never receive model credentials or write access; sharded QA and autofix enforce strict guards",
+      "source": "qa-spec/spec/ciQa.md",
+      "surface": "ci",
+      "runs_in": ["pr-check.yml#security-and-coverage"]
+    },
+    {
+      "id": "skill-trigger-evals",
+      "promise": "Shipped Vibestack skills trigger on matching prompts and stay silent on near-misses",
+      "source": ".agents/skills",
+      "surface": "skills",
+      "runs_in": ["qa.yml#skills"]
+    },
+    {
+      "id": "scaffold-and-studio",
+      "promise": "create-vibestack scaffolds a clean verified workspace and Vibestack Studio inspects its spec tree",
+      "source": "template/spec/index.md",
+      "surface": "scaffold"
+    }
+  ]
+}

@@ -1,0 +1,117 @@
+# No-credential pull request QA check (modeled on unbrowse-core pr-check.yml).
+# Runs on EVERY pull request into main or staging — draft or ready, same-repo or fork —
+# with zero secrets, zero GitHub environments, read-only permissions, and zero cache writes.
+name: PR check (no credential)
+
+on:
+  pull_request:
+    branches: [main, staging]
+    types: [opened, reopened, synchronize, ready_for_review]
+
+concurrency:
+  group: pr-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  security-and-coverage:
+    name: Workflow security, scope, and journey coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      qa: ${{ steps.scope.outputs.qa }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Install PyYAML for workflow security checks
+        run: python3 -m pip install --quiet pyyaml
+      - name: Test CI QA checkers and workflow security boundaries
+        run: |
+          python3 -m unittest discover -s .github/qa -p 'test_*.py' -v
+          python3 -m unittest discover -s .github/scripts/test -p 'test_*.py' -v
+      - name: Verify shard matrix assignments match checklist.md
+        run: |
+          python3 -I .github/qa/merge_shards.py --checklist .github/qa/checklist.md --plan .github/workflows/qa.yml
+          python3 -I .github/qa/merge_shards.py --checklist .github/qa/checklist.md --plan .github/workflows/pr-agent-checks.yml
+      - name: Verify 100% journey coverage
+        run: python3 -I .github/qa/journey_coverage.py check --out "$RUNNER_TEMP/coverage"
+      - id: scope
+        name: Determine QA scope
+        run: |
+          complete=true
+          : > changed.txt
+          if git rev-parse --verify HEAD^1 >/dev/null 2>&1; then
+            git diff --name-only --no-renames HEAD^1 HEAD > changed.txt || complete=false
+          else
+            complete=false
+          fi
+          python3 -I .github/scripts/ci_scope.py --event pull_request --complete "$complete" < changed.txt 2> why.txt >> "$GITHUB_OUTPUT"
+          cat why.txt
+      - name: Summary
+        if: always()
+        run: |
+          { echo "## Journey coverage"; echo; cat "$RUNNER_TEMP/coverage/coverage.md" 2>/dev/null || echo "Journey coverage did not finish."; } >> "$GITHUB_STEP_SUMMARY"
+
+  cli-check:
+    name: Deterministic CLI, spec proofs, and hooks check (no model)
+    needs: security-and-coverage
+    if: ${{ !cancelled() && (needs.security-and-coverage.result != 'success' || needs.security-and-coverage.outputs.qa == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/cache/restore@v5
+        with:
+          path: |
+            ~/.cache/vibestack
+            ~/.quint
+          key: vibestack-formal-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-workspace.yaml') }}
+          restore-keys: vibestack-formal-${{ runner.os }}-${{ runner.arch }}-
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec vibestack doctor --install
+      - run: pnpm --filter vibestack build
+      - name: Run deterministic CLI, formal proof, and hook checks
+        run: python3 -I .github/qa/vibestack_check.py --spec-bin packages/vibestack/dist/spec.js --out "$RUNNER_TEMP/cli-check"
+      - name: Summary
+        if: always()
+        run: |
+          { echo "## Deterministic CLI check"; echo; cat "$RUNNER_TEMP/cli-check/cli-check.md" 2>/dev/null || echo "CLI check did not finish."; } >> "$GITHUB_STEP_SUMMARY"
+
+  verdict:
+    name: PR check (no credential)
+    needs: [security-and-coverage, cli-check]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Gate verdict
+        env:
+          SEC_RESULT: ${{ needs.security-and-coverage.result }}
+          CLI_RESULT: ${{ needs.cli-check.result }}
+          QA_SCOPE: ${{ needs.security-and-coverage.outputs.qa }}
+        run: |
+          if [ "$SEC_RESULT" != "success" ]; then
+            echo "::error::security-and-coverage failed ($SEC_RESULT)"
+            exit 1
+          fi
+          if [ "$QA_SCOPE" != "false" ] && [ "$CLI_RESULT" != "success" ]; then
+            echo "::error::cli-check failed ($CLI_RESULT)"
+            exit 1
+          fi
+          echo "PR_CHECK_OK"

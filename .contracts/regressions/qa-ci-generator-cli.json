@@ -1,0 +1,29 @@
+{
+  "claim": "vibestack ci qa init, sync, coverage, audit-workflows, merge-shards, scope, passed-on-pr, autofix-guard, run-journey, and skill-evals build and pass unit + static checks",
+  "test": [
+    "bash",
+    ".contracts/verify_qa_ci_generator_cli.sh"
+  ],
+  "requires": [
+    "qa-ci-spec-sync"
+  ],
+  "uses_evidence_from": [
+    "qa-ci-spec-sync"
+  ],
+  "inputs": [
+    "packages/vibestack/src/qa/**",
+    "packages/vibestack/src/commands.ts",
+    "packages/vibestack/src/upgrade.ts"
+  ],
+  "role": "execution",
+  "against": "6df487bb",
+  "verifier_inputs": [
+    ".contracts/verify_qa_ci_generator_cli.sh"
+  ],
+  "qualified": {
+    "at": "2026-12-06T08:09:17.847090+00:00",
+    "by": "empty-world",
+    "emptied": 2,
+    "exit": 1
+  }
+}

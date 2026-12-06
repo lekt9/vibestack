@@ -1,0 +1,21 @@
+{
+  "claim": "ciQa formal spec models specSynced and proves alwaysGateRequiresSpecSynced in Dafny with 0 unproved obligations",
+  "test": [
+    "bash",
+    ".contracts/verify_qa_ci_spec_sync.sh"
+  ],
+  "inputs": [
+    "qa-spec/spec/**",
+    "qa-spec/test/**"
+  ],
+  "role": "source",
+  "against": "6df487bb",
+  "verifier_inputs": [
+    ".contracts/verify_qa_ci_spec_sync.sh"
+  ],
+  "qualified": {
+    "at": "2026-12-06T08:09:17.088568+00:00",
+    "by": "pre-work",
+    "exit": 1
+  }
+}

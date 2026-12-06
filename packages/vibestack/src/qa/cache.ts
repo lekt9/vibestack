@@ -52,6 +52,9 @@ export interface QaReceipt {
   testFiles?: string[];
   evidenceDir?: string;
   note?: string;
+  proofVerified?: boolean;
+  proofLine?: string;
+  evidenceHash?: string;
 }
 
 export interface QaReceiptStore {
@@ -217,6 +220,7 @@ export interface QaPlanOptions {
   story?: string;
   all?: boolean;
   noCache?: boolean;
+  strictUnmapped?: boolean;
   branch?: string;
   emulatorManifest?: string;
   maxImportDepth?: number;
@@ -265,6 +269,9 @@ export interface RecordQaReceiptInput {
   evidenceDir?: string;
   note?: string;
   branch?: string;
+  proofVerified?: boolean;
+  proofLine?: string;
+  evidenceHash?: string;
 }
 
 const SETTLE_NS = 3_000_000_000n;
@@ -2327,6 +2334,9 @@ export function recordQaReceipts(root: string, inputs: readonly RecordQaReceiptI
         ...(input.testFiles?.length ? { testFiles: [...new Set(input.testFiles)].sort() } : {}),
         ...(input.evidenceDir ? { evidenceDir: input.evidenceDir } : {}),
         ...(input.note ? { note: input.note } : {}),
+        ...(input.proofVerified !== undefined ? { proofVerified: input.proofVerified } : {}),
+        ...(input.proofLine ? { proofLine: input.proofLine } : {}),
+        ...(input.evidenceHash ? { evidenceHash: input.evidenceHash } : {}),
       };
       let branchEntries = ownGet(store.branches, branch);
       if (!branchEntries) {
@@ -2468,6 +2478,21 @@ export function planQa(root: string, options: QaPlanOptions = {}): QaPlan {
   const unmappedChangedFiles = changedFiles.filter(
     (file) => !allTrackedFiles.has(file) && !IGNORED_UNMAPPED.test(file),
   );
+
+  // Fail-closed invalidation: when --strict-unmapped is active and unowned workspace files changed,
+  // cached passes cannot be safely attributed and are forced to rerun fresh.
+  if (options.strictUnmapped && unmappedChangedFiles.length > 0) {
+    warnings.push(
+      `strict-unmapped fallback: ${unmappedChangedFiles.length} unowned changed file(s) invalidated cached stories`,
+    );
+    for (const entry of entries) {
+      if (entry.status === "cached") {
+        entry.status = "stale";
+        entry.selected = true;
+        entry.reason = `strict-unmapped fallback (${unmappedChangedFiles.slice(0, 3).join(", ")})`;
+      }
+    }
+  }
 
   const selectedStories = entries.filter((entry) => entry.selected);
   const selectedTestFiles = [...new Set(selectedStories.flatMap((entry) => entry.story.testFiles))].sort();

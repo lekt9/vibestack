@@ -1,0 +1,28 @@
+{
+  "claim": "template, create-vibestack (standard + polyglot targets), vibestack init, and bundled ci-qa skill scaffold and verify complete unbrowse-core-style CI QA systems",
+  "test": [
+    "bash",
+    ".contracts/verify_qa_ci_app_scaffolding.sh"
+  ],
+  "requires": [
+    "qa-ci-generator-cli"
+  ],
+  "uses_evidence_from": [
+    "qa-ci-generator-cli"
+  ],
+  "inputs": [
+    "template/.github/**",
+    "packages/create-vibestack/src/**",
+    "packages/vibestack/assets/skills/ci-qa/**"
+  ],
+  "role": "behavioral",
+  "against": "6df487bb",
+  "verifier_inputs": [
+    ".contracts/verify_qa_ci_app_scaffolding.sh"
+  ],
+  "qualified": {
+    "at": "2026-12-06T08:09:45.012925+00:00",
+    "by": "pre-work",
+    "exit": 1
+  }
+}

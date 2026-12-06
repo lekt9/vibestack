@@ -9,6 +9,7 @@ import { EXCLUDED_ENTRIES } from "./excluded.ts";
 import { loadExternalTarget, type ExternalKitResult, type LoadExternalTargetOptions } from "./external.ts";
 import { applyAlchemyModule } from "./modules/alchemy.ts";
 import { applyCapacitorModule } from "./modules/capacitor.ts";
+import { applyCiQaModule } from "./modules/ci-qa.ts";
 import { applyDesignSystemModule } from "./modules/design-system.ts";
 import { applyWeb3Addons } from "./modules/web3-addons.ts";
 import { releaseTarball, type ExampleName, type ProjectMode, type ProjectSource, type ScaffoldPlan } from "./plan.ts";
@@ -600,6 +601,7 @@ export async function composeProject(
     applyAlchemyModule(plan.targetDir, plan);
     applyDesignSystemModule(plan.targetDir, plan);
     applyProjectCustomizations(plan.targetDir, plan.projectName, plan.vibestackVersion, plan.mode);
+    applyCiQaModule(plan.targetDir, packageRoot);
     return { resolvedVibestackVersion: plan.vibestackVersion };
   }
 
@@ -620,6 +622,7 @@ export async function composeProject(
     applyDesignSystemModule(plan.targetDir, effectivePlan);
     applyWeb3Addons(plan.targetDir, effectivePlan);
     applyProjectCustomizations(plan.targetDir, plan.projectName, resolvedVersion, plan.mode);
+    applyCiQaModule(plan.targetDir, packageRoot);
     return { resolvedVibestackVersion: resolvedVersion };
   }
 
@@ -693,5 +696,6 @@ export async function composeProject(
   applyDesignSystemModule(plan.targetDir, plan);
   applyWeb3Addons(plan.targetDir, plan);
   applyProjectCustomizations(plan.targetDir, plan.projectName, plan.vibestackVersion, plan.mode);
+  applyCiQaModule(plan.targetDir, packageRoot);
   return { resolvedVibestackVersion: plan.vibestackVersion };
 }

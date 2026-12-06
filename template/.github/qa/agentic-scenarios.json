@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "scenarios": [
+    {
+      "id": "agentic-app-echo--hear-back",
+      "shard": 1,
+      "storyId": "spec/app/echo.md, \"Story: Hear back\"",
+      "prompt": "Inspect spec/app/echo.md (Story: Hear back) and summarize its invariants without modifying gen/.",
+      "cli": "codex",
+      "mustGroundInOutput": [
+        "Hear back"
+      ],
+      "maxTurns": 4,
+      "maxCostUsd": 0.25,
+      "maxStopBlocks": 0
+    },
+    {
+      "id": "agentic-app-index--say-hello",
+      "shard": 2,
+      "storyId": "spec/app/index.md, \"Story: Say hello\"",
+      "prompt": "Inspect spec/app/index.md (Story: Say hello) and summarize its invariants without modifying gen/.",
+      "cli": "codex",
+      "mustGroundInOutput": [
+        "Say hello"
+      ],
+      "maxTurns": 4,
+      "maxCostUsd": 0.25,
+      "maxStopBlocks": 0
+    },
+    {
+      "id": "agentic-app-tally--count-greetings",
+      "shard": 1,
+      "storyId": "spec/app/tally.md, \"Story: Count greetings\"",
+      "prompt": "Inspect spec/app/tally.md (Story: Count greetings) and summarize its invariants without modifying gen/.",
+      "cli": "codex",
+      "mustGroundInOutput": [
+        "Count greetings"
+      ],
+      "maxTurns": 4,
+      "maxCostUsd": 0.25,
+      "maxStopBlocks": 0
+    },
+    {
+      "id": "agentic-app-words--say-something",
+      "shard": 2,
+      "storyId": "spec/app/words.md, \"Story: Say something\"",
+      "prompt": "Inspect spec/app/words.md (Story: Say something) and summarize its invariants without modifying gen/.",
+      "cli": "codex",
+      "mustGroundInOutput": [
+        "Say something"
+      ],
+      "maxTurns": 4,
+      "maxCostUsd": 0.25,
+      "maxStopBlocks": 0
+    }
+  ]
+}

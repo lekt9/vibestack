@@ -203,6 +203,15 @@ if (command === "stories" || command === "tokens") {
       process.exitCode = 1;
     }
   }
+} else if (command === "hook") {
+  if (!needsNode26()) {
+    try {
+      process.exitCode = (await import("./hooks.ts")).runHookCommand(process.cwd(), rest);
+    } catch (e) {
+      console.error((e as Error).message);
+      process.exitCode = 1;
+    }
+  }
 } else if (command === "worktrees" && rest[0] === "hook" && rest[1] === "pre-tool") {
   process.exitCode = (await import("./guard.ts")).preToolCommand(process.cwd());
 } else if (command === "worktrees" && rest[0] === "hook") {
@@ -223,6 +232,15 @@ if (command === "stories" || command === "tokens") {
   if (!needsNode26()) {
     try {
       process.exitCode = await (await import("./emulate/cli.ts")).runEmulateCommand(rest, process.cwd());
+    } catch (e) {
+      console.error((e as Error).message);
+      process.exitCode = 1;
+    }
+  }
+} else if (command === "ci" && rest[0] === "qa") {
+  if (!needsNode26()) {
+    try {
+      process.exitCode = (await import("./qa/ci-cli.ts")).runCiQaCommand(process.cwd(), rest.slice(1));
     } catch (e) {
       console.error((e as Error).message);
       process.exitCode = 1;

@@ -1,0 +1,28 @@
+{
+  "claim": "Isolated verifier-pinned repair and unbrowse-core-style CI QA workflows, security tests, journey coverage, shard merge, and autofix guard pass end to end",
+  "test": [
+    "bash",
+    ".contracts/verify_qa_repair_and_ci.sh"
+  ],
+  "requires": [
+    "qa-engine-cli"
+  ],
+  "uses_evidence_from": [
+    "qa-engine-cli"
+  ],
+  "inputs": [
+    ".github/**",
+    "packages/vibestack/src/qa/**",
+    "template/.github/**"
+  ],
+  "role": "behavioral",
+  "against": "23c3b700",
+  "verifier_inputs": [
+    ".contracts/verify_qa_repair_and_ci.sh"
+  ],
+  "qualified": {
+    "at": "2026-12-06T07:28:33.378266+00:00",
+    "by": "pre-work",
+    "exit": 1
+  }
+}

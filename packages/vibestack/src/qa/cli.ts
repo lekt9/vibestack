@@ -29,6 +29,17 @@ import {
   type QaFileOutcome,
   type QaRunner,
 } from "./runners.ts";
+import {
+  handleAgenticCommand,
+  handleEventCommand,
+  handleGraphCommand,
+  handleQualifyCommand,
+  handleTickCommand,
+  handleWatchCommand,
+} from "./cli-contract.ts";
+import { runCiQaCommand } from "./ci-cli.ts";
+import { buildStoryGraph } from "./graph.ts";
+import { verifyQuotedProof } from "./qualify.ts";
 import { discoverCodeDirs, discoverStories, findStories, longestCodeDirPrefix, type QaStory } from "./stories.ts";
 
 export interface QaCliIo {
@@ -49,11 +60,33 @@ Story-driven cached QA engine keyed to spec/**/*.md stories.
       only on test files linked to selected non-cached stories, recording pass/fail receipts
       in .cache/qa/receipts.json and writing structured failure evidence bundles under .cache/qa/evidence/.
 
-  record --story <id-or-query> --status <pass|fail> [--evidence <path>] [--note <text>] [--branch <name>] [--json]
+  record --story <id-or-query> --status <pass|fail> [--evidence <path>] [--proof <quoted-line>] [--require-proof] [--note <text>] [--branch <name>] [--json]
       Record an exploratory or visual QA receipt keyed to the story's current fingerprint.
+      With --proof / --evidence / --require-proof, verifies verbatim log/bundle proof.
 
-  status [--branch <name>] [--summary] [--json]
-      Show story coverage and cache hit/stale/failed/new/uncovered breakdown.
+  qualify --story <id-or-query> [--control <cmd>] [--unqualified <reason>] [--json]
+      Seen-red gate: prove a story's check can fail (pre-work, --control mutation, or empty-world).
+
+  graph [--json]
+      Display the causal story dependency DAG, evidence edges, event topics, repair policies, and witness layers.
+
+  event <topic> --id <delivery-id> [--repair] [--json]
+      Deliver a deduplicated event topic across subscribed stories and downstream dependents (with optional isolated repair).
+
+  tick [--id <delivery-id>] [--repair] [--json]
+      Deliver a contract.tick event for outside-state checks (emulators, live APIs).
+
+  watch [--settle <ms>] [--max-cycles <n>] [--repair] [--json]
+      Watch tracked story inputs and dispatch files.changed deliveries.
+
+  agentic --file <scenarios.json> [--json]
+      Run headless agent trajectory E2E scenarios and assert mechanically on tools, skills, context, grounding, and budgets.
+
+  ci <init|sync|coverage|audit-workflows|merge-shards|run-shard|scope|passed-on-pr|autofix-guard|run-journey|skill-evals> [options]
+      Build, sync, audit, and enforce an unbrowse-core-style CI QA system derived from spec/**/*.md.
+
+  status [--branch <name>] [--strict-unmapped] [--summary] [--json]
+      Show story coverage, witness layer completeness, and cache breakdown.
 
   clean [--json]
       Clear .cache/qa/ receipts and evidence bundles.`;
@@ -64,26 +97,55 @@ interface ParsedFlags {
   changed?: boolean;
   all: boolean;
   noCache: boolean;
+  strictUnmapped: boolean;
+  requireProof: boolean;
+  repair: boolean;
   base?: string;
   story?: string;
   status?: string;
   evidence?: string;
+  proof?: string;
   note?: string;
   branch?: string;
+  control?: string;
+  unqualified?: string;
+  id?: string;
+  file?: string;
+  settle?: string;
+  maxCycles?: string;
   positionals: string[];
 }
 
-const VALUE_FLAG_KEYS: Record<string, "base" | "story" | "status" | "evidence" | "note" | "branch"> = {
+const VALUE_FLAG_KEYS: Record<
+  string,
+  "base" | "story" | "status" | "evidence" | "proof" | "note" | "branch" | "control" | "unqualified" | "id" | "file" | "settle" | "maxCycles"
+> = {
   "--base": "base",
   "--story": "story",
   "--status": "status",
   "--evidence": "evidence",
+  "--proof": "proof",
   "--note": "note",
   "--branch": "branch",
+  "--control": "control",
+  "--unqualified": "unqualified",
+  "--id": "id",
+  "--file": "file",
+  "--settle": "settle",
+  "--max-cycles": "maxCycles",
 };
 
 function parseFlags(args: readonly string[]): ParsedFlags {
-  const out: ParsedFlags = { json: false, summary: false, all: false, noCache: false, positionals: [] };
+  const out: ParsedFlags = {
+    json: false,
+    summary: false,
+    all: false,
+    noCache: false,
+    strictUnmapped: false,
+    requireProof: false,
+    repair: false,
+    positionals: [],
+  };
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
@@ -96,6 +158,9 @@ function parseFlags(args: readonly string[]): ParsedFlags {
     if (arg === "--changed") { out.changed = true; continue; }
     if (arg === "--all") { out.all = true; continue; }
     if (arg === "--no-cache") { out.noCache = true; continue; }
+    if (arg === "--strict-unmapped") { out.strictUnmapped = true; continue; }
+    if (arg === "--require-proof") { out.requireProof = true; continue; }
+    if (arg === "--repair") { out.repair = true; continue; }
 
     const eqIdx = arg.startsWith("--") ? arg.indexOf("=") : -1;
     if (eqIdx > 2) {
@@ -692,6 +757,18 @@ function planQaBatches(
   };
 }
 
+function planOptionsFromFlags(flags: ParsedFlags) {
+  return {
+    changed: flags.changed,
+    base: flags.base,
+    story: flags.story,
+    all: flags.all,
+    noCache: flags.noCache,
+    strictUnmapped: flags.strictUnmapped,
+    branch: flags.branch,
+  };
+}
+
 async function executeQaRun(
   targetRoot: string,
   flags: ParsedFlags,
@@ -699,14 +776,7 @@ async function executeQaRun(
   err: (text: string) => void,
 ): Promise<number> {
   const started = performance.now();
-  const plan = planQa(targetRoot, {
-    changed: flags.changed,
-    base: flags.base,
-    story: flags.story,
-    all: flags.all,
-    noCache: flags.noCache,
-    branch: flags.branch,
-  });
+  const plan = planQa(targetRoot, planOptionsFromFlags(flags));
 
   const runnableStories = plan.selectedStories.filter((entry) => entry.story.testFiles.length > 0);
   const testFiles = [...new Set(runnableStories.flatMap((entry) => entry.story.testFiles))].sort();
@@ -917,6 +987,10 @@ export async function runQaCommand(
     return 0;
   }
 
+  if (subcommand === "ci") {
+    return runCiQaCommand(root, rest, { stdout: out, stderr: err });
+  }
+
   let flags: ParsedFlags;
   try {
     flags = parseFlags(rest);
@@ -924,18 +998,34 @@ export async function runQaCommand(
     return fail(error instanceof Error ? error.message : String(error));
   }
 
-  const targetRoot = flags.positionals[0] ? path.resolve(root, flags.positionals[0]) : path.resolve(root);
+  const subcommandHasPositionalTarget = subcommand !== "event" && subcommand !== "agentic";
+  const targetRoot = subcommandHasPositionalTarget && flags.positionals[0]
+    ? path.resolve(root, flags.positionals[0])
+    : path.resolve(root);
+  const contractFlags = {
+    json: flags.json,
+    ...(flags.story ? { story: flags.story } : {}),
+    ...(flags.control ? { control: flags.control } : {}),
+    ...(flags.unqualified !== undefined ? { unqualified: flags.unqualified } : {}),
+    ...(flags.id ? { id: flags.id } : {}),
+    repair: flags.repair,
+    ...(flags.settle ? { settleMs: Number(flags.settle) } : {}),
+    ...(flags.maxCycles ? { maxCycles: Number(flags.maxCycles) } : {}),
+    ...(flags.file ? { file: flags.file } : {}),
+    positionals: flags.positionals,
+  };
+  const contractIo = { out, err, fail };
 
   try {
+    if (subcommand === "graph") return handleGraphCommand(targetRoot, contractFlags, contractIo);
+    if (subcommand === "qualify") return handleQualifyCommand(targetRoot, contractFlags, contractIo);
+    if (subcommand === "event") return handleEventCommand(targetRoot, contractFlags, contractIo);
+    if (subcommand === "tick") return handleTickCommand(targetRoot, contractFlags, contractIo);
+    if (subcommand === "watch") return await handleWatchCommand(targetRoot, contractFlags, contractIo);
+    if (subcommand === "agentic") return handleAgenticCommand(targetRoot, contractFlags, contractIo);
+
     if (subcommand === "plan") {
-      const plan = planQa(targetRoot, {
-        changed: flags.changed,
-        base: flags.base,
-        story: flags.story,
-        all: flags.all,
-        noCache: flags.noCache,
-        branch: flags.branch,
-      });
+      const plan = planQa(targetRoot, planOptionsFromFlags(flags));
       if (flags.json) {
         out(`${JSON.stringify({ ok: true, ...serializePlan(plan, flags.summary) }, null, 2)}\n`);
       } else {
@@ -945,12 +1035,22 @@ export async function runQaCommand(
     }
 
     if (subcommand === "status") {
-      const plan = planQa(targetRoot, { all: true, branch: flags.branch });
+      const plan = planQa(targetRoot, {
+        all: true,
+        strictUnmapped: flags.strictUnmapped,
+        branch: flags.branch,
+      });
       const covered = plan.stories.filter((e) => e.story.coverage === "covered").length;
       const uncovered = plan.stories.length - covered;
+      const graph = buildStoryGraph(targetRoot, plan.stories.map((e) => e.story));
+      const witnessSummary = {
+        complete: [...graph.nodes.values()].filter((n) => n.witnesses.complete).length,
+        incomplete: [...graph.nodes.values()].filter((n) => !n.witnesses.complete).length,
+      };
       const payload = {
         ok: true,
         coverage: { covered, uncovered, total: plan.stories.length },
+        witnesses: witnessSummary,
         ...serializePlan(plan, flags.summary),
       };
       if (flags.json) {
@@ -987,6 +1087,21 @@ export async function runQaCommand(
         return fail(`multiple stories matched "${flags.story}": ${matches.map((m) => m.id).join(", ")}`);
       }
       const story = matches[0];
+      const shouldVerifyProof = flags.status === "pass" && (
+        flags.requireProof || flags.proof !== undefined || flags.evidence !== undefined
+      );
+      let proofVerified = false;
+      let proofLine: string | undefined;
+      let evidenceHash: string | undefined;
+      if (shouldVerifyProof) {
+        const verified = verifyQuotedProof(targetRoot, flags.evidence, flags.proof);
+        if (!verified.ok) {
+          return fail(verified.error ?? "proof verification failed");
+        }
+        proofVerified = true;
+        proofLine = verified.matchedLine;
+        evidenceHash = verified.evidenceHash;
+      }
       const fp = computeStoryFingerprint(targetRoot, story);
       const receipt = recordQaReceipt(targetRoot, {
         storyId: story.id,
@@ -996,6 +1111,9 @@ export async function runQaCommand(
         ...(flags.evidence ? { evidenceDir: flags.evidence } : {}),
         ...(flags.note ? { note: flags.note } : {}),
         ...(flags.branch ? { branch: flags.branch } : {}),
+        proofVerified,
+        ...(proofLine ? { proofLine } : {}),
+        ...(evidenceHash ? { evidenceHash } : {}),
       });
       if (flags.json) {
         out(`${JSON.stringify({ ok: true, story: formatStoryRef(story), receipt }, null, 2)}\n`);

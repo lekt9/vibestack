@@ -1,0 +1,12 @@
+{
+  "mode": "typescript",
+  "spec": {
+    "dir": "spec"
+  },
+  "stages": {
+    "types": "tsc",
+    "tests": "vitest",
+    "explore": "skip"
+  },
+  "signOff": false
+}

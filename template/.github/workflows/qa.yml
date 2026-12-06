@@ -1,0 +1,205 @@
+name: qa
+
+on:
+  push:
+    branches: [main, staging]
+  schedule:
+    - cron: "0 4 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: qa-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  passed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      skip: ${{ steps.reuse.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - id: reuse
+        name: Check whether identical git tree already passed on merged PR
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$EVENT_NAME" != "push" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          TREE_SHA="$(git rev-parse HEAD^{tree})"
+          echo "[]" > /tmp/pr-checks.json
+          RES="$(pnpm exec vibestack ci qa passed-on-pr --tree "$TREE_SHA" --prs /tmp/pr-checks.json --json)"
+          echo "$RES"
+          if echo "$RES" | grep -q '"skip": true'; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: [passed]
+    if: needs.passed.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Build application once
+        run: pnpm exec vibestack gen
+      - name: Pack verified build artifact with SHA-256
+        run: |
+          mkdir -p .cache/qa/bundle
+          tar -czf .cache/qa/bundle/app-build.tgz --exclude=.git --exclude=.cache/qa/bundle .
+          sha256sum .cache/qa/bundle/app-build.tgz > .cache/qa/bundle/app-build.tgz.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qa-release-bundle
+          path: .cache/qa/bundle
+
+  cli-check:
+    needs: [passed, build]
+    if: needs.passed.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa-release-bundle
+          path: .cache/qa/bundle
+      - name: Verify build tarball SHA-256
+        run: sha256sum -c .cache/qa/bundle/app-build.tgz.sha256
+      - name: Run deterministic app journey
+        run: pnpm exec vibestack ci qa run-journey --file .github/qa/app-journey.json --out .cache/qa/journey --json
+
+  qa:
+    needs: [passed, build]
+    if: needs.passed.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: qa-release-bundle
+          path: .cache/qa/bundle
+      - name: Verify build tarball SHA-256
+        run: sha256sum -c .cache/qa/bundle/app-build.tgz.sha256
+      - name: Execute QA shard ${{ matrix.shard }}
+        env:
+          SHARD_ID: ${{ matrix.shard }}
+          SHARD_TOTAL: "2"
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          mkdir -p .cache/qa/shards
+          pnpm exec vibestack ci qa run-shard --shard "$SHARD_ID" --shards "$SHARD_TOTAL" --checklist .github/qa/checklist.md --out ".cache/qa/shards/shard-$SHARD_ID.json" --json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qa-release-shard-${{ matrix.shard }}
+          path: .cache/qa/shards/shard-${{ matrix.shard }}.json
+
+  skills:
+    needs: [passed]
+    if: needs.passed.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Run skill and prompt-match evals
+        run: pnpm exec vibestack ci qa skill-evals --file .github/qa/skill-evals.json --json
+
+  coverage:
+    needs: [passed]
+    if: needs.passed.outputs.skip != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: Verify spec sync, coverage, and workflow security
+        run: |
+          pnpm exec vibestack ci qa audit-workflows --json
+          pnpm exec vibestack ci qa sync --check --json
+          pnpm exec vibestack ci qa coverage --json
+
+  report:
+    needs: [passed, cli-check, qa, skills, coverage]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@v4
+        if: needs.passed.outputs.skip != 'true'
+        with:
+          pattern: qa-release-shard-*
+          path: .cache/qa/shards
+          merge-multiple: true
+      - name: Merge shards strictly and enforce gate
+        env:
+          SKIPPED: ${{ needs.passed.outputs.skip }}
+          CLI_RESULT: ${{ needs.cli-check.result }}
+          SKILLS_RESULT: ${{ needs.skills.result }}
+          COV_RESULT: ${{ needs.coverage.result }}
+        run: |
+          if [ "$SKIPPED" = "true" ]; then
+            echo "QA_REUSED_PR_PASS"
+            exit 0
+          fi
+          pnpm exec vibestack ci qa merge-shards --checklist .github/qa/checklist.md --results .cache/qa/shards --out .cache/qa/report.md --json
+          if [ "$CLI_RESULT" != "success" ] || [ "$SKILLS_RESULT" != "success" ] || [ "$COV_RESULT" != "success" ]; then
+            echo "qa failed (cli=$CLI_RESULT, skills=$SKILLS_RESULT, coverage=$COV_RESULT)"
+            exit 1
+          fi

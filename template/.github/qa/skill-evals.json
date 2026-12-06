@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "pre-tool-denies-owned",
+      "kind": "pre-tool-deny",
+      "filePath": "gen/index.ts"
+    },
+    {
+      "id": "unrelated-prompt-stays-quiet",
+      "kind": "prompt-miss",
+      "prompt": "Adjust CSS border color on the marketing footer banner"
+    },
+    {
+      "id": "prompt-hit-app-echo--hear-back",
+      "kind": "prompt-hit",
+      "prompt": "Verify and implement Hear back",
+      "expectSpec": "spec/app/echo.md"
+    },
+    {
+      "id": "prompt-hit-app-index--say-hello",
+      "kind": "prompt-hit",
+      "prompt": "Verify and implement Say hello",
+      "expectSpec": "spec/app/index.md"
+    },
+    {
+      "id": "prompt-hit-app-tally--count-greetings",
+      "kind": "prompt-hit",
+      "prompt": "Verify and implement Count greetings",
+      "expectSpec": "spec/app/tally.md"
+    },
+    {
+      "id": "prompt-hit-app-words--say-something",
+      "kind": "prompt-hit",
+      "prompt": "Verify and implement Say something",
+      "expectSpec": "spec/app/words.md"
+    }
+  ]
+}
