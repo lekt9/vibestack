@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "trials": 3,
+  "passes_at": 0.67,
+  "tasks": [
+    {
+      "id": "prove-dafny-obligation",
+      "prompt": "Dafny failed to prove alwaysPaidWithinDue in spec/order.md during pnpm check. Help me write the proof lemma.",
+      "wants": "prove"
+    },
+    {
+      "id": "remote-boat-offload",
+      "prompt": "My laptop is saturated running pnpm check across 5 worktrees. Configure vibestack remote with boat.dev.",
+      "wants": "remote"
+    },
+    {
+      "id": "worktree-parallel-branch",
+      "prompt": "Create a new git worktree for a parallel feature branch without putting it in /tmp.",
+      "wants": "worktrees"
+    },
+    {
+      "id": "alchemy-cloudflare-deploy",
+      "prompt": "Plan and deploy this Vibestack app to Cloudflare Workers and Durable Objects using Alchemy.",
+      "wants": "alchemy"
+    },
+    {
+      "id": "near-miss-css-color",
+      "prompt": "Change the submit button border color in src/App.tsx from blue to emerald.",
+      "wants": "none"
+    },
+    {
+      "id": "near-miss-typo-readme",
+      "prompt": "Fix a spelling typo in a comment inside src/format.ts.",
+      "wants": "none"
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "steps": [
+    {
+      "id": "cli-qa-help",
+      "description": "vibestack qa --help exposes qualify, graph, agentic, event, watch, and tick",
+      "journeys": ["qa-story-cache-graph", "qa-seen-red-proof-gate", "qa-agentic-trajectory"]
+    },
+    {
+      "id": "qa-spec-frozen",
+      "description": "qa-spec Quint+Dafny control-plane proofs pass under --frozen",
+      "journeys": ["spec-proof-frozen", "ci-qa-security-boundary"]
+    },
+    {
+      "id": "qa-graph-and-proof-gate",
+      "description": "qa graph validates DAG and qa record --require-proof rejects unquoted passes and accepts verbatim quotes",
+      "journeys": ["qa-story-cache-graph", "qa-seen-red-proof-gate"]
+    },
+    {
+      "id": "hook-pre-tool-and-prompt",
+      "description": "PreToolUse denies gen/ edits and UserPromptSubmit cites the defining spec file",
+      "journeys": ["hook-pre-tool-guard", "hook-prompt-match"]
+    },
+    {
+      "id": "hook-scoped-stop",
+      "description": "Scoped Stop hook allows outside-state contract.tick stories and holds failing local stories once",
+      "journeys": ["hook-scoped-stop"]
+    },
+    {
+      "id": "emulate-audit",
+      "description": "vibestack emulate audit and status run cleanly in JSON mode",
+      "journeys": ["emulate-audit-verify"]
+    },
+    {
+      "id": "skills-valid",
+      "description": "All shipped .agents/skills/*/SKILL.md files have valid frontmatter and structure",
+      "journeys": ["skill-trigger-evals"]
+    }
+  ]
+}

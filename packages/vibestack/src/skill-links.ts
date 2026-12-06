@@ -193,8 +193,12 @@ const POST_CHECKOUT = `#!/bin/sh\n${OUR_LINES.join("\n")}\n`;
 const sessionStartCommand = (host: AgentHost) => throughLauncher(`worktrees hook session-start --host ${host}`);
 /** The guard every tool call passes first (guard.ts): it refuses edits to what the tools own and new Markdown documents, and asks before `accept unproved`. */
 const PRE_TOOL_COMMAND = throughLauncher("worktrees hook pre-tool");
-/** The tools whose calls the guard sees, in Claude Code's and Factory Droid's names. */
-const GUARDED_TOOLS = "Edit|Write|MultiEdit|NotebookEdit|Create|Bash|Execute";
+const PROMPT_MATCH_COMMAND = throughLauncher("hook prompt-match");
+const POST_TOOL_COMMAND = throughLauncher("hook post-tool");
+const STOP_HOOK_COMMAND = throughLauncher("hook stop");
+/** The tools whose calls the guard sees, in Claude Code's, Codex's, Antigravity's, and Factory Droid's names. */
+const GUARDED_TOOLS = "Edit|Write|MultiEdit|NotebookEdit|Create|Bash|Execute|edit_file|write_file|run_command";
+const EDIT_TOOLS = "Edit|Write|MultiEdit|NotebookEdit|Create|edit_file|write_file";
 
 /**
  * The launcher: any `vibestack` command through this clone's Node and Vibestack. A hook's call does nothing where that
@@ -225,14 +229,21 @@ const commandHook = (command: string) => ({ hooks: [{ type: "command", command, 
  * (none for the file's top level), the event that holds the hook list, and one entry.
  */
 const AGENT_HOOKS = {
-  claude: { file: ".agents/claude-settings.json", group: "hooks", event: "SessionStart", entry: commandHook, guarded: true },
-  codex: { file: ".codex/hooks.json", group: "hooks", event: "SessionStart", entry: commandHook, guarded: false },
-  antigravity: { file: ".agents/hooks.json", group: "vibestack-worktrees", event: "SessionStart", entry: (command: string) => ({ type: "command", command }), guarded: false },
-  cursor: { file: ".cursor/hooks.json", group: "hooks", event: "sessionStart", entry: (command: string) => ({ command }), guarded: false },
-  gemini: { file: ".gemini/settings.json", group: "hooks", event: "SessionStart", entry: (command: string) => ({ hooks: [{ type: "command", command, timeout: 30_000 }] }), guarded: false },
-  droid: { file: ".factory/hooks.json", group: undefined, event: "SessionStart", entry: commandHook, guarded: true },
+  claude: { file: ".agents/claude-settings.json", group: "hooks", event: "SessionStart", entry: commandHook, guarded: true, contractLoop: true },
+  codex: { file: ".codex/hooks.json", group: "hooks", event: "SessionStart", entry: commandHook, guarded: true, contractLoop: true },
+  antigravity: { file: ".agents/hooks.json", group: "vibestack-worktrees", event: "SessionStart", entry: (command: string) => ({ type: "command", command }), guarded: true, contractLoop: true },
+  cursor: { file: ".cursor/hooks.json", group: "hooks", event: "sessionStart", entry: (command: string) => ({ command }), guarded: false, contractLoop: false },
+  gemini: { file: ".gemini/settings.json", group: "hooks", event: "SessionStart", entry: (command: string) => ({ hooks: [{ type: "command", command, timeout: 30_000 }] }), guarded: false, contractLoop: false },
+  droid: { file: ".factory/hooks.json", group: undefined, event: "SessionStart", entry: commandHook, guarded: true, contractLoop: false },
 } as const;
-const preToolHook = () => ({ matcher: GUARDED_TOOLS, hooks: [{ type: "command", command: PRE_TOOL_COMMAND, timeout: 10 }] });
+const preToolHook = (host: AgentHost): Record<string, unknown> =>
+  host === "antigravity"
+    ? { type: "command", command: PRE_TOOL_COMMAND, matcher: GUARDED_TOOLS }
+    : { matcher: GUARDED_TOOLS, hooks: [{ type: "command", command: PRE_TOOL_COMMAND, timeout: 10 }] };
+const postToolHook = (host: AgentHost): Record<string, unknown> =>
+  host === "antigravity"
+    ? { type: "command", command: POST_TOOL_COMMAND, matcher: EDIT_TOOLS }
+    : { matcher: EDIT_TOOLS, hooks: [{ type: "command", command: POST_TOOL_COMMAND, timeout: 10 }] };
 export type AgentHost = keyof typeof AGENT_HOOKS;
 export const AGENT_HOSTS = Object.keys(AGENT_HOOKS) as AgentHost[];
 
@@ -282,7 +293,12 @@ function editAgentHooks(project: string, warn: (message: string) => void, remove
     }
     const before = JSON.stringify(json);
     const events: [string, Record<string, unknown>][] = [[event, entry(sessionStartCommand(host))]];
-    if (AGENT_HOOKS[host].guarded) events.push(["PreToolUse", preToolHook()]);
+    if (AGENT_HOOKS[host].guarded) events.push(["PreToolUse", preToolHook(host)]);
+    if (AGENT_HOOKS[host].contractLoop) {
+      events.push(["UserPromptSubmit", entry(PROMPT_MATCH_COMMAND)]);
+      events.push(["PostToolUse", postToolHook(host)]);
+      events.push(["Stop", entry(STOP_HOOK_COMMAND)]);
+    }
     if (events.some(([name]) => !(holder[name] === undefined || Array.isArray(holder[name])))) {
       warn(`Preserved ${file}. Expected a list at each of ${events.map(([name]) => name).join(", ")}, so its hooks are not set.`);
       continue;

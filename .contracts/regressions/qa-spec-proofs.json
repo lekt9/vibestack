@@ -1,0 +1,20 @@
+{
+  "claim": "Quint+Dafny control-plane specs for QA engine and CI-QA gate verify with 0 unproved obligations and passing conformance traces",
+  "test": [
+    "bash",
+    ".contracts/verify_qa_spec_proofs.sh"
+  ],
+  "inputs": [
+    "qa-spec/**"
+  ],
+  "role": "source",
+  "against": "23c3b700",
+  "verifier_inputs": [
+    ".contracts/verify_qa_spec_proofs.sh"
+  ],
+  "qualified": {
+    "at": "2026-12-06T07:28:18.282763+00:00",
+    "by": "pre-work",
+    "exit": 1
+  }
+}

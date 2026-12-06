@@ -1,0 +1,26 @@
+{
+  "claim": "Contract-grade QA CLI (qualify, proof-gated record, graph, agentic, event, watch, tick) and cross-host hooks build, typecheck, and pass unit tests",
+  "test": [
+    "bash",
+    ".contracts/verify_qa_engine_cli.sh"
+  ],
+  "requires": [
+    "qa-spec-proofs"
+  ],
+  "uses_evidence_from": [
+    "qa-spec-proofs"
+  ],
+  "inputs": [
+    "packages/vibestack/src/**"
+  ],
+  "role": "execution",
+  "against": "23c3b700",
+  "verifier_inputs": [
+    ".contracts/verify_qa_engine_cli.sh"
+  ],
+  "qualified": {
+    "at": "2026-12-06T07:28:18.947748+00:00",
+    "by": "pre-work",
+    "exit": 1
+  }
+}

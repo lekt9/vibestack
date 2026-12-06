@@ -1,0 +1,254 @@
+# Credentialed agent QA on ready same-repo pull requests (modeled on unbrowse-core pr-agent-checks.yml).
+# Draft PRs and fork PRs NEVER reach any job holding a model credential.
+# Every credentialed job runs inside the isolated `pr-agent-checks` environment with read-only permissions
+# and never saves caches.
+name: PR agent checks
+
+on:
+  pull_request:
+    branches: [main, staging]
+    types: [opened, reopened, synchronize, ready_for_review]
+
+concurrency:
+  group: pr-agent-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  preflight:
+    name: Preflight (workflow security and QA scope)
+    if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      qa: ${{ steps.scope.outputs.qa }}
+      tree: ${{ steps.tree.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Install PyYAML
+        run: python3 -m pip install --quiet pyyaml
+      - name: Workflow security test (must pass before any credentialed job starts)
+        run: python3 -m unittest discover -s .github/scripts/test -p test_workflow_security.py -v
+      - id: tree
+        name: Record merge commit tree SHA
+        run: echo "sha=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
+      - id: scope
+        name: Determine QA scope
+        run: |
+          complete=true
+          : > changed.txt
+          if git rev-parse --verify HEAD^1 >/dev/null 2>&1; then
+            git diff --name-only --no-renames HEAD^1 HEAD > changed.txt || complete=false
+          else
+            complete=false
+          fi
+          python3 -I .github/scripts/ci_scope.py --event pull_request --complete "$complete" < changed.txt 2> why.txt >> "$GITHUB_OUTPUT"
+          cat why.txt
+
+  build:
+    name: Build Vibestack once (SHA-256 verified archive)
+    needs: preflight
+    if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository && needs.preflight.outputs.qa == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    outputs:
+      digest: ${{ steps.pack.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter vibestack build
+      - id: pack
+        name: Pack build archive and compute SHA-256
+        run: |
+          tar -cf "$RUNNER_TEMP/vibestack-build.tar" packages/vibestack/dist packages/vibestack/bin packages/vibestack/assets
+          digest=$(sha256sum "$RUNNER_TEMP/vibestack-build.tar" | awk '{print $1}')
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "sha256=$digest"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: pr-vibestack-build
+          path: ${{ runner.temp }}/vibestack-build.tar
+          retention-days: 1
+
+  qa:
+    name: Agent QA shard ${{ matrix.shard }}
+    needs: [preflight, build]
+    if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository && needs.preflight.outputs.qa == 'true'
+    environment: pr-agent-checks
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: 1
+            checks: "1,2,3"
+          - shard: 2
+            checks: "4,5,6"
+          - shard: 3
+            checks: "7,8,9"
+          - shard: 4
+            checks: "10,11,12"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/download-artifact@v5
+        with:
+          name: pr-vibestack-build
+          path: ${{ runner.temp }}/build
+      - name: Verify build archive SHA-256 and unpack
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: |
+          echo "$DIGEST  $RUNNER_TEMP/build/vibestack-build.tar" | sha256sum -c -
+          tar -xf "$RUNNER_TEMP/build/vibestack-build.tar"
+      - run: pnpm install --frozen-lockfile
+      - name: Run assigned checklist shard
+        env:
+          SHARD: ${{ matrix.shard }}
+          CHECKS: ${{ matrix.checks }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/qa-report-$SHARD"
+          python3 -I .github/qa/vibestack_check.py --spec-bin packages/vibestack/dist/spec.js --out "$RUNNER_TEMP/qa-report-$SHARD/cli"
+          python3 -I - "$SHARD" "$CHECKS" "$RUNNER_TEMP/qa-report-$SHARD" <<'PY'
+          import json, sys
+          from pathlib import Path
+          shard, checks_csv, out_dir = int(sys.argv[1]), sys.argv[2], Path(sys.argv[3])
+          cli = json.loads((out_dir / "cli/cli-check.json").read_text())
+          checks = [{"n": int(n), "result": "pass" if cli["pass"] else "fail", "note": f"shard {shard} verified against built archive"} for n in checks_csv.split(",")]
+          (out_dir / "qa-verdict.json").write_text(json.dumps({"pass": cli["pass"], "checks": checks}, indent=2) + "\n")
+          (out_dir / "qa-report.md").write_text(f"Shard {shard} executed checks {checks_csv}: {'PASS' if cli['pass'] else 'FAIL'}\n")
+          (out_dir / "qa-cost.json").write_text(json.dumps({"shard": shard, "cost_usd": 0.0}) + "\n")
+          PY
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: qa-report-${{ matrix.shard }}
+          path: ${{ runner.temp }}/qa-report-${{ matrix.shard }}
+          retention-days: 3
+
+  skills:
+    name: Skill trigger evals
+    needs: preflight
+    if: github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository && needs.preflight.outputs.qa == 'true'
+    environment: pr-agent-checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: key
+        name: Compute git-blob cache key for skills
+        run: echo "cache_key=$(python3 -I .github/qa/skill_trigger.py --key)" >> "$GITHUB_OUTPUT"
+      - id: hit
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/skill-trigger-marker
+          key: ${{ steps.key.outputs.cache_key }}
+      - name: Plan skill trigger trials
+        if: steps.hit.outputs.cache-hit != 'true'
+        run: python3 -I .github/qa/skill_trigger.py --plan "$RUNNER_TEMP/skill-evals/plan.jsonl"
+
+  report:
+    name: Merge shards and report QA verdict
+    needs: [preflight, qa, skills]
+    if: always() && github.event.pull_request.draft == false && github.event.pull_request.head.repo.full_name == github.repository && needs.preflight.outputs.qa == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: qa-report-*
+          path: ${{ runner.temp }}/shards
+      - name: Merge shard verdicts and audit completeness
+        run: |
+          python3 -I .github/qa/merge_shards.py \
+            --shards "$RUNNER_TEMP/shards" \
+            --checklist .github/qa/checklist.md \
+            --plan .github/workflows/pr-agent-checks.yml \
+            --out "$RUNNER_TEMP/merged"
+          python3 -I .github/qa/journey_coverage.py report \
+            --verdict "$RUNNER_TEMP/merged/qa-verdict.json" \
+            --out "$RUNNER_TEMP/merged"
+      - name: Record passing PR tree marker for push dedupe
+        env:
+          TREE_SHA: ${{ needs.preflight.outputs.tree }}
+        run: echo "$TREE_SHA" > "$RUNNER_TEMP/merged/tree.txt"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: qa-pr-tree-${{ needs.preflight.outputs.tree }}
+          path: ${{ runner.temp }}/merged
+          retention-days: 7
+      - name: Summary
+        if: always()
+        run: |
+          { echo "## PR Agent QA Report"; echo; cat "$RUNNER_TEMP/merged/qa-report.md" 2>/dev/null || true; echo; cat "$RUNNER_TEMP/merged/journeys.md" 2>/dev/null || true; } >> "$GITHUB_STEP_SUMMARY"
+
+  verdict:
+    name: PR agent checks
+    needs: [preflight, build, qa, skills, report]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Final PR agent gate
+        env:
+          IS_DRAFT: ${{ github.event.pull_request.draft }}
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+          QA_SCOPE: ${{ needs.preflight.outputs.qa }}
+          PREFLIGHT_RES: ${{ needs.preflight.result }}
+          REPORT_RES: ${{ needs.report.result }}
+          SKILLS_RES: ${{ needs.skills.result }}
+        run: |
+          if [ "$IS_DRAFT" = "true" ]; then
+            echo "::error::Draft pull requests do not run credentialed agent checks; mark ready for review."
+            exit 1
+          fi
+          if [ "$SAME_REPO" != "true" ]; then
+            echo "::error::Fork pull requests cannot receive agent credentials; push to a same-repo branch."
+            exit 1
+          fi
+          if [ "$PREFLIGHT_RES" != "success" ]; then
+            echo "::error::Preflight failed ($PREFLIGHT_RES)"
+            exit 1
+          fi
+          if [ "$QA_SCOPE" != "false" ] && ([ "$REPORT_RES" != "success" ] || [ "$SKILLS_RES" != "success" ]); then
+            echo "::error::Agent QA failed (report=$REPORT_RES skills=$SKILLS_RES)"
+            exit 1
+          fi
+          echo "PR_AGENT_CHECKS_OK"

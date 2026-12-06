@@ -1,0 +1,43 @@
+# No-credential pull request QA check scaffolded for Vibestack projects.
+# Runs on every PR (draft or ready, same-repo or fork) with zero secrets and read-only permissions.
+name: pr-check
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+concurrency:
+  group: pr-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  qa-gate:
+    name: Contract QA & spec proof gate (no credential)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/cache/restore@v5
+        with:
+          path: |
+            ~/.cache/vibestack
+            ~/.quint
+          key: vibestack-formal-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-workspace.yaml') }}
+          restore-keys: vibestack-formal-${{ runner.os }}-${{ runner.arch }}-
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec vibestack doctor --install
+      - run: pnpm check --frozen
+      - run: pnpm exec vibestack qa graph --json
+      - run: pnpm exec vibestack qa status --strict-unmapped --summary
+      - run: pnpm exec vibestack emulate audit

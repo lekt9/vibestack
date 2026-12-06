@@ -32,4 +32,7 @@ build/
 # A failed exploration's trace, replayed by the next check (SPEC.md, "Exploring the page").
 **/test/__traces__/bombadil/
 test/__traces__/
+.contract-runs/
+__pycache__/
+*.pyc
 .DS_Store

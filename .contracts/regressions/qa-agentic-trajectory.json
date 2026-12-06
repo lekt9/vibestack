@@ -1,0 +1,29 @@
+{
+  "claim": "Real headless agentic trajectory tests verify prompt-time spec injection, PreToolUse guard, scoped Stop hook, grounding, and budget ceilings",
+  "test": [
+    "bash",
+    ".contracts/verify_qa_agentic.sh"
+  ],
+  "requires": [
+    "qa-repair-and-ci"
+  ],
+  "uses_evidence_from": [
+    "qa-repair-and-ci"
+  ],
+  "inputs": [
+    "packages/vibestack/src/qa/agentic.ts",
+    "packages/vibestack/src/guard.ts",
+    "packages/vibestack/src/hooks.ts",
+    ".github/qa/agentic_e2e.py"
+  ],
+  "role": "agentic",
+  "against": "23c3b700",
+  "verifier_inputs": [
+    ".contracts/verify_qa_agentic.sh"
+  ],
+  "qualified": {
+    "at": "2026-12-06T07:28:33.767524+00:00",
+    "by": "pre-work",
+    "exit": 2
+  }
+}

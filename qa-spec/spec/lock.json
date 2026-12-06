@@ -1,0 +1,242 @@
+{
+  "version": 1,
+  "specs": {
+    "spec/ciQa.md": {
+      "@document": [
+        "0d721feac3ff"
+      ],
+      "## Domain": [
+        "e3b0c44298fc"
+      ],
+      "Domain / CI QA run state": [
+        "e3b0c44298fc",
+        "dc0302d8f327"
+      ],
+      "Domain / Initial state and simulator bounds": [
+        "e3b0c44298fc",
+        "54921627dff2",
+        "3f1d274048d5"
+      ],
+      "## Story: Credential boundary on pull requests": [
+        "cd95e6af6d38"
+      ],
+      "Story: Credential boundary on pull requests / Starting a run resets credential, shard, reuse, and autofix state": [
+        "e3b0c44298fc",
+        "e2c6113b21f2",
+        "d0bde9adcf77"
+      ],
+      "Story: Credential boundary on pull requests / Workflow security check must pass before any credential is granted": [
+        "e3b0c44298fc",
+        "7b01bf5d6402",
+        "3f1d274048d5"
+      ],
+      "Story: Credential boundary on pull requests / Drafts and forks never hold model credentials": [
+        "e3b0c44298fc",
+        "1a796d65c9f1",
+        "3f1d274048d5"
+      ],
+      "Story: Credential boundary on pull requests / Draft, fork, and ready same-repo credential modes are reachable": [
+        "e3b0c44298fc",
+        "3a7093766af9",
+        "3f1d274048d5"
+      ],
+      "## Story: Sharded agent QA, journey coverage, and PR-tree reuse": [
+        "576a92bd640c"
+      ],
+      "Story: Sharded agent QA, journey coverage, and PR-tree reuse / Pushes on the same repository may reuse an identical passing PR tree": [
+        "e3b0c44298fc",
+        "38adf2f2169c",
+        "3f1d274048d5"
+      ],
+      "Story: Sharded agent QA, journey coverage, and PR-tree reuse / Shards report independently and journey coverage is checked explicitly": [
+        "e3b0c44298fc",
+        "801d2b6980f2",
+        "3f1d274048d5"
+      ],
+      "Story: Sharded agent QA, journey coverage, and PR-tree reuse / Finalizing the gate requires security, journey coverage, and either PR reuse or all clean shards": [
+        "e3b0c44298fc",
+        "5c5943ec2df7",
+        "3f1d274048d5"
+      ],
+      "Story: Sharded agent QA, journey coverage, and PR-tree reuse / PR reuse happens only on same-repo pushes, never nightly or dispatch": [
+        "e3b0c44298fc",
+        "590fce4d3f27",
+        "3f1d274048d5"
+      ],
+      "Story: Sharded agent QA, journey coverage, and PR-tree reuse / A green gate always implies complete clean shards or verified PR reuse plus journey coverage": [
+        "e3b0c44298fc",
+        "93ecd49129f6",
+        "3f1d274048d5"
+      ],
+      "Story: Sharded agent QA, journey coverage, and PR-tree reuse / Both full sharded gate passes and push PR-tree reuse are reachable": [
+        "e3b0c44298fc",
+        "f05ff497021e",
+        "d0bde9adcf77"
+      ],
+      "## Story: Guarded post-push autofix": [
+        "bf4de7a5858e"
+      ],
+      "Story: Guarded post-push autofix / Autofix runs only on same-repo pushes and is gated by the diff guard": [
+        "e3b0c44298fc",
+        "278eadf749c3",
+        "3f1d274048d5"
+      ],
+      "Story: Guarded post-push autofix / An opened autofix PR never touched protected files or loosened checks": [
+        "e3b0c44298fc",
+        "55f403532c22",
+        "3f1d274048d5"
+      ],
+      "Story: Guarded post-push autofix / Both blocked and opened autofix outcomes are reachable": [
+        "e3b0c44298fc",
+        "3d01fa716c8d",
+        "3f1d274048d5"
+      ]
+    },
+    "spec/index.md": {
+      "@document": [
+        "61c83b46ce44"
+      ]
+    },
+    "spec/qaEngine.md": {
+      "@document": [
+        "d8f4ab4db966"
+      ],
+      "## Domain": [
+        "e3b0c44298fc"
+      ],
+      "Domain / Verification and repair state": [
+        "e08527314ed8",
+        "1c56a6beee7d"
+      ],
+      "Domain / Circuit breaker threshold and initial state": [
+        "2479eeda4bd4",
+        "46e9d25481e2",
+        "674fc7f82313"
+      ],
+      "Domain / Repeated signature counts are never negative": [
+        "e3b0c44298fc",
+        "98aba55d2967",
+        "674fc7f82313"
+      ],
+      "## Story: Seen-red qualification and verbatim proof": [
+        "aa4d0bb678a8"
+      ],
+      "Story: Seen-red qualification and verbatim proof / A check qualifies once seen red or explicitly waived": [
+        "e3b0c44298fc",
+        "b4c804c4f2b0",
+        "674fc7f82313"
+      ],
+      "Story: Seen-red qualification and verbatim proof / Recording a pass requires qualification, green prerequisites, and verbatim proof": [
+        "e3b0c44298fc",
+        "339a630ea53c",
+        "674fc7f82313"
+      ],
+      "Story: Seen-red qualification and verbatim proof / A passing receipt always has qualification, proof, and green prerequisites": [
+        "e3b0c44298fc",
+        "0687bc8bef2c",
+        "674fc7f82313"
+      ],
+      "Story: Seen-red qualification and verbatim proof / A passing receipt can never be entered while unqualified": [
+        "e3b0c44298fc",
+        "9f4a9e9a6031",
+        "674fc7f82313"
+      ],
+      "Story: Seen-red qualification and verbatim proof / A qualified story can reach a passing state": [
+        "e3b0c44298fc",
+        "6f9d7b3b633a",
+        "674fc7f82313"
+      ],
+      "## Story: Causal prerequisites and fail-closed invalidation": [
+        "56a250919ec8"
+      ],
+      "Story: Causal prerequisites and fail-closed invalidation / A prerequisite failure blocks downstream stories immediately": [
+        "e3b0c44298fc",
+        "584ef2f90739",
+        "674fc7f82313"
+      ],
+      "Story: Causal prerequisites and fail-closed invalidation / An input or upstream evidence edit invalidates a passing receipt": [
+        "e3b0c44298fc",
+        "870a69beb15c",
+        "674fc7f82313"
+      ],
+      "Story: Causal prerequisites and fail-closed invalidation / A failed prerequisite always keeps the story blocked and idle": [
+        "e3b0c44298fc",
+        "a4d5f910b870",
+        "674fc7f82313"
+      ],
+      "Story: Causal prerequisites and fail-closed invalidation / Downstream blocking is reachable": [
+        "e3b0c44298fc",
+        "979bafe81e67",
+        "674fc7f82313"
+      ],
+      "## Story: Failure classification and circuit breaker": [
+        "ed6c4bf758eb"
+      ],
+      "Story: Failure classification and circuit breaker / Failures classify as deterministic or environmental and count toward the breaker": [
+        "e3b0c44298fc",
+        "31253cd725d6",
+        "67b20d288344"
+      ],
+      "Story: Failure classification and circuit breaker / Environmental failures never enter repair": [
+        "e3b0c44298fc",
+        "708a8c4e35ba",
+        "674fc7f82313"
+      ],
+      "Story: Failure classification and circuit breaker / An open circuit breaker always reflects threshold hits and stays out of active repair": [
+        "e3b0c44298fc",
+        "22530483c557",
+        "67b20d288344"
+      ],
+      "Story: Failure classification and circuit breaker / Circuit breaker and environmental states are reachable": [
+        "e3b0c44298fc",
+        "7dcf4e506486",
+        "674fc7f82313"
+      ],
+      "## Story: Verifier-pinned isolated repair": [
+        "4686c0977075"
+      ],
+      "Story: Verifier-pinned isolated repair / Repair policy can be chosen while idle": [
+        "e3b0c44298fc",
+        "54b3ad9c30ff",
+        "674fc7f82313"
+      ],
+      "Story: Verifier-pinned isolated repair / Starting repair pins verifiers or routes review-only failures to human review": [
+        "e3b0c44298fc",
+        "a64e55f6d14a",
+        "674fc7f82313"
+      ],
+      "Story: Verifier-pinned isolated repair / A candidate patch is checked in a fresh worktree against pinned verifiers": [
+        "e3b0c44298fc",
+        "6906197fcd72",
+        "674fc7f82313"
+      ],
+      "Story: Verifier-pinned isolated repair / A verified repair always kept its verifiers untouched and passed fresh recheck": [
+        "e3b0c44298fc",
+        "c99ed8d8d892",
+        "674fc7f82313"
+      ],
+      "Story: Verifier-pinned isolated repair / Review-only policies never enter active or verified repair phases": [
+        "e3b0c44298fc",
+        "78ac40dc68ed",
+        "674fc7f82313"
+      ],
+      "Story: Verifier-pinned isolated repair / Active repair phases only exist for deterministic failures with pinned verifiers": [
+        "e3b0c44298fc",
+        "4f682c0f61c3",
+        "674fc7f82313"
+      ],
+      "Story: Verifier-pinned isolated repair / A candidate that tampered with a verifier is always rejected": [
+        "e3b0c44298fc",
+        "a747d53adcf2",
+        "674fc7f82313"
+      ],
+      "Story: Verifier-pinned isolated repair / Verified, rejected-tamper, and review-required repair outcomes are reachable": [
+        "e3b0c44298fc",
+        "cec57f539422",
+        "674fc7f82313"
+      ]
+    }
+  },
+  "contracts": {},
+  "unproved": {}
+}

@@ -1,0 +1,99 @@
+# Guarded post-push autofix (modeled on unbrowse-core staging-autofix.yml).
+# Triggers ONLY on failed push runs of CI or QA on main/staging — never on pull requests.
+# The repair agent receives ONLY Read/Edit/Write/Glob/Grep (no Bash, no Web, no GitHub token),
+# and `autofix.py guard` refuses any edit to protected files, disabled checks, or dropped assertions
+# before a pull request can be opened.
+name: Staging autofix
+
+on:
+  workflow_run:
+    workflows: [CI, QA]
+    types: [completed]
+    branches: [main, staging]
+
+concurrency:
+  group: staging-autofix-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  fix:
+    name: Propose guarded autofix PR
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      actions: write
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - id: plan
+        name: Inspect failed run and deduplicate open autofix PRs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          REPO: ${{ github.repository }}
+        run: python3 -I .github/scripts/autofix.py plan --run "$RUN_ID" --out .autofix --repo "$REPO"
+      - name: Propose root-cause fix (file-edit only, no shell, no web, no GH token)
+        if: steps.plan.outputs.act == 'true' && env.ANTHROPIC_API_KEY != ''
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          PROMPT: >-
+            A push turned CI or QA red. Read .autofix/run.md and .autofix/failed.log, find the root cause
+            in repository code, and fix it cleanly. Never edit .github/, AGENTS.md, CLAUDE.md, SPEC.md,
+            spec/lock.json, test/counterexamples/, test/traces/, fixtures/, gen/, or pnpm-lock.yaml;
+            never add .skip, continue-on-error, or delete test assertions. Write .autofix/summary.md.
+        run: |
+          if command -v claude >/dev/null 2>&1; then
+            claude -p "$PROMPT" --output-format stream-json --verbose \
+              --tools Read,Edit,Write,Glob,Grep \
+              --allowedTools "Read,Edit,Write,Glob,Grep" \
+              --disallowedTools "Bash,WebFetch,WebSearch,NotebookEdit" \
+              --max-turns 40 --no-session-persistence \
+              > "$RUNNER_TEMP/autofix-execution.jsonl" < /dev/null
+          else
+            echo "claude CLI not installed on runner; skipping automated edit"
+          fi
+      - id: guard
+        name: Refuse any fix that touches protected files or weakens checks
+        if: steps.plan.outputs.act == 'true'
+        env:
+          BASE: ${{ github.event.workflow_run.head_sha }}
+        run: python3 -I .github/scripts/autofix.py guard --base "$BASE"
+      - name: Open guarded autofix PR
+        if: steps.plan.outputs.act == 'true' && steps.guard.outputs.ok == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          BRANCH: ${{ steps.plan.outputs.branch }}
+          URL: ${{ steps.plan.outputs.url }}
+          SIGNATURES: ${{ steps.plan.outputs.signatures }}
+        run: |
+          [ -f .autofix/summary.md ] || echo "Proposed guarded autofix." > .autofix/summary.md
+          first_sig=$(python3 -c 'import json,os; s=json.loads(os.environ["SIGNATURES"]); print(s[0][:70] if s else "failure")')
+          title="fix: guarded autofix for $first_sig"
+          {
+            echo "Failed push run: $URL"
+            echo
+            cat .autofix/summary.md
+            echo
+            python3 -c 'import json,os; [print(f"<!-- autofix: {s} -->") for s in json.loads(os.environ["SIGNATURES"])]'
+          } > "$RUNNER_TEMP/body.md"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$BRANCH"
+          git add -A -- . ':!.autofix'
+          git commit -q -m "$title"
+          git push "https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git" "HEAD:refs/heads/${BRANCH}"
+          gh label create autofix -R "$REPO" --color FBCA04 --description "Guarded autofix PR" 2>/dev/null || true
+          gh pr create -R "$REPO" --base "$BASE_BRANCH" --head "$BRANCH" --title "$title" --body-file "$RUNNER_TEMP/body.md" --label autofix
+          gh workflow run qa.yml -R "$REPO" --ref "$BRANCH" || true
